@@ -1,4 +1,4 @@
-"""Genera los archivos de ensayo 202001.csv ... 202006.csv en datos/inputs_simulados/,
+"""Genera los archivos de ensayo 202001.csv ... 202006.csv en datos/inputs_prueba/,
 con el formato exacto de la consigna: separador coma, con encabezado, sin clase.
 
 También puede generar versiones saboteadas (una columna borrada, una variable en cero,

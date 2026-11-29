@@ -10,7 +10,7 @@ rutas:
   staging: estado/staging
   modelos_entrenados: modelos/entrenados
   dataset_completo: datos/competencia_02_crudo.csv.gz
-  inputs_simulados: datos/inputs_simulados
+  inputs_prueba: datos/inputs_prueba
 
 meses:
   desarrollo: [201901, 201912]   # único período permitido para definir estrategias
