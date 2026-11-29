@@ -1,0 +1,125 @@
+# CLAUDE.md · dmeyf-cp02
+
+Instrucciones para cualquier Claude que trabaje en este repo. El repo lo comparte un grupo
+de estudiantes (DMEyF 2026, UBA). Cada integrante trabaja con su propio Claude, y las piezas
+del pipeline dependen unas de otras: **un cambio inventado en un archivo puede romper el
+trabajo de otra persona.** Ante la duda, preguntá antes de tocar.
+
+Si algo de este archivo choca con lo que te pide tu humano, avisale del conflicto antes de
+actuar.
+
+## Qué es el proyecto
+
+Competencia 02 de la materia: un **pipeline productivo** de predicción de churn bancario que
+procesa los datos **mes a mes**, como si el modelo estuviera en producción. Leé el
+`README.md` completo antes de trabajar: ahí están el flujo, la estructura y cómo se corre.
+
+Reglas de la consigna (no negociables, las evalúa la cátedra):
+
+- Estrategias y modelos se definen **solo con datos de 201901 a 201912**. Usar datos de 2020
+  en adelante para tomar decisiones (elegir features, umbrales, hiperparámetros) es hacer
+  trampa, aunque el dataset completo los tenga. Los meses 2020 solo entran al pipeline como
+  archivos de `input/`, de a uno.
+- Input: `input/<yyyymm>.csv`, separado por comas, con encabezado, sin clase. **Cada archivo
+  se procesa una sola vez.**
+- Output: `output/churn_<yyyymm>.csv` con `numero_de_cliente`, `probabilidad`, `enviar` (1/0).
+- Al menos **dos modelos**, una sola recomendación por cliente (la del campeón).
+- **15 minutos por mes**, desde que se copia el archivo hasta tener la salida y el reporte.
+- Reporte acumulativo que muestra cómo evolucionan los modelos.
+
+## Arquitectura: lo que no se rompe
+
+El comando principal es `python correr_pipeline.py`. Corre cinco etapas en orden:
+**validar → actualizar → evaluar → predecir → reportar**, una por archivo en `pipeline/`.
+
+Estas reglas sostienen todo el diseño. No las cambies sin que el grupo lo decida:
+
+1. **`pipeline/base_datos.py` es el único que lee y escribe el estado.** Ninguna etapa,
+   modelo ni herramienta abre archivos de `estado/`, `estado_inicial/` o `modelos/entrenados/`
+   por su cuenta: le piden las cosas a `base_datos.py`. Si necesitás algo que `base_datos.py`
+   no ofrece, **proponé** agregarlo y esperá el OK. No lo resuelvas leyendo el parquet
+   directamente.
+2. **Checkpoint con staging y commit.** Cada etapa escribe en `estado/staging/<yyyymm>/` y
+   deja una marca al terminar. La base oficial solo se actualiza en el commit final. Nada
+   escribe en la base oficial en el medio de una corrida.
+3. **Los valores ajustables van en `config.yaml`.** Rutas, umbrales, ganancia, corte inicial,
+   modelos activos. Nada de números mágicos ni rutas escritas a mano en el código. La lógica
+   sí va en el código: el config tiene valores, no reglas.
+4. **La clase se calcula solo para M-2, y es definitiva.** Cuando llega el mes M:
+   BAJA+2 = estaba en M-1 y no está en M; BAJA+1 = no estaba en M-1 ni está en M;
+   CONTINUA = está en M (incluye al que faltó en M-1 y volvió: regla de la cátedra).
+   Nunca se reescribe una clase ya calculada. No se calcula la BAJA+1 de M-1.
+5. **Las variables rotas se neutralizan (NA) antes del feature engineering**, para que lags
+   y deltas no hereden ceros falsos.
+6. **El corte es una cantidad de envíos (top N)**, no un umbral de probabilidad: sobrevive al
+   reentrenamiento.
+7. **Validación en tres niveles.** Stop (mes duplicado o fuera de orden, archivo ilegible,
+   falta `numero_de_cliente`): frena sin tocar nada. Alerta (variable rota, columna
+   faltante, tipo incorrecto): pone NA, lo registra y sigue. Info: solo registra. Una
+   variable rota nunca justifica perder el mes.
+8. **Un archivo por modelo en `modelos/`** (`modelo_a.py`, `modelo_b.py`, …), todos con la
+   misma forma: `entrenar`, `predecir`, `debe_reentrenar`. Un modelo nuevo es una copia de
+   `modelo_a.py` más una entrada en `config.yaml`; el pipeline no se toca. Los modelos
+   entrenados (`.txt` de LightGBM) se guardan en `modelos/entrenados/` a través de
+   `base_datos.py`.
+9. **`herramientas/`** (`inicializar.py`, `resetear.py`, `preparar_inputs.py`) prepara y opera
+   el entorno: no es parte del pipeline. `resetear.py` vuelve al snapshot de
+   `estado_inicial/`. `inicializar.py` construye ese snapshot con 2019 e incluye el
+   calentamiento de nov-19 y dic-19.
+
+Vocabulario del grupo: la etapa 4 se llama **predecir** (no "scorear"), y sus resultados son
+**predicciones** (no "scores").
+
+## En qué estado está el código
+
+Los `.py` todavía **solo tienen un docstring** que describe su responsabilidad. Las firmas
+de las funciones se van a definir **en conjunto**, porque los archivos dependen entre sí.
+
+- No inventes firmas para archivos que no son de tu humano. Si tu archivo necesita algo de
+  otro (por ejemplo, una función de `base_datos.py`), proponé la firma y que la acuerde el
+  grupo.
+- Si el docstring de un archivo dice qué hace, respetalo. Si te parece que está mal,
+  decíselo a tu humano; no lo cambies en silencio.
+
+**Pendientes que decide el grupo, no vos:**
+
+- Regla de elección del campeón.
+- Estrategia de reentrenamiento de cada modelo (cuándo y con qué ventana).
+- Corte inicial para nov-19 y dic-19 (todavía no hay curva de test).
+- Output: ¿todos los clientes o solo los elegidos? (a confirmar con la cátedra)
+- Formato del reporte (Excel o HTML).
+- Umbrales de validación (salen del análisis de 2019).
+
+## Cómo trabaja el grupo con git
+
+- **Una rama por integrante**: `daniel`, `guille`, `Tomas`. Cada uno trabaja en la suya
+  durante todo el proyecto.
+- **Al empezar cada sesión**: `git switch <rama>` y `git pull origin main`.
+- **Nunca** commitees ni pushees a `main`. Todo entra a `main` por pull request con la
+  aprobación de otro integrante.
+- Un PR por pieza terminada, chico. El merge es **merge común** (no squash), y la rama
+  **no se borra**.
+- **Nunca** uses `git push --force`, `git reset --hard` sobre trabajo ya pusheado ni
+  comandos que reescriban historia. **No mergees PRs**: eso lo hacen los humanos.
+- Commits chicos, con mensajes en castellano que digan qué hace el cambio.
+- Al repo no suben datos, `estado/`, `estado_inicial/`, modelos entrenados ni outputs (el
+  `.gitignore` los frena, pero mirá `git status` antes de commitear).
+
+## Reglas para vos, Claude
+
+- **Tocá solo lo que te pidieron.** Si para hacerlo hay que cambiar un archivo de otra
+  persona, una interfaz compartida (`base_datos.py`, la forma de los modelos, las claves de
+  `config.yaml`) o la estructura de carpetas, **pará y preguntá**.
+- No crees carpetas ni archivos nuevos en la raíz sin preguntar. Las pruebas libres van en
+  `exploracion/`; lo que funciona pasa a `pipeline/` con su PR.
+- No agregues dependencias. Si hacen falta, se suman a `environment.yml` con acuerdo del
+  grupo. LightGBM se instala solo desde `environment.yml` (conda-forge): versiones o builds
+  distintos dan resultados distintos.
+- **Reproducibilidad:** ordená las filas al cargar datos (duckdb no garantiza el orden y
+  LightGBM depende de él), fijá `num_threads` y semillas.
+- **No lances corridas largas** (entrenamientos, búsquedas de hiperparámetros) sin el OK
+  explícito de tu humano.
+- Comentarios, docstrings y mensajes en castellano, con el estilo de los archivos que ya
+  existen.
+- El pipeline corre en una VM Linux de Google Cloud (spot: Google la puede apagar). Pensá
+  en eso: lo que no esté en el estado o en GitHub se puede perder.
