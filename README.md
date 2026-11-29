@@ -1,0 +1,131 @@
+# dmeyf-cp02 · Pipeline productivo de churn
+
+Segunda competencia de DMEyF 2026 (comisión de los lunes). En lugar de un submit,
+construimos un pipeline que procesa los datos **mes a mes**, como si el modelo
+estuviera en producción, y genera:
+
+- `output/churn_<yyyymm>.csv`: los clientes a los que marketing tiene que enviar el estímulo.
+- `reportes/`: un reporte acumulativo que muestra cómo evolucionan los modelos.
+
+## Reglas de la consigna
+
+- Estrategias y modelos definidos **solo con datos de 201901 a 201912**.
+- Cada archivo mensual (`input/<yyyymm>.csv`) se procesa **una sola vez**.
+- Al menos **dos modelos**, pero una sola recomendación por cliente.
+- **15 minutos por mes**, desde que se copia el archivo hasta tener la salida y el reporte.
+- Ensayo con 202001 a 202006. En clase, la cátedra trae 202007 a 202009 (con modificaciones).
+
+## Qué pasa cuando llega un mes M
+
+```
+input/M.csv
+ 1. VALIDAR            mes esperado · columnas y tipos · variables rotas
+ 2. ACTUALIZAR         neutralizar variables rotas · features de M · clase definitiva de M-2
+ 3. EVALUAR Y DECIDIR  métricas de M-2 por modelo · campeón · reentrenar o no · corte
+ 4. PREDECIR           todos los modelos sobre M · output/churn_M.csv con el campeón
+ 5. REPORTAR           reporte acumulativo a partir de la base de métricas
+```
+
+**La clase se calcula siempre para M-2.** Cuando llega M ya se sabe todo sobre M-2:
+BAJA+2 si estaba en M-1 y no está en M; BAJA+1 si no estaba en M-1 ni está en M;
+CONTINUA si está en M. Es definitiva: nunca se reescribe.
+
+**Validación en tres niveles:**
+
+| Nivel | Qué lo dispara | Qué hace |
+|---|---|---|
+| Stop | Mes duplicado o fuera de orden, archivo ilegible, falta `numero_de_cliente` | Frena sin tocar nada |
+| Alerta | Variable rota, columna faltante, tipo incorrecto, caída fuerte de clientes | Pone NA, lo registra y sigue |
+| Info | Drift moderado, columna nueva | Solo lo registra |
+
+## Cómo se corre
+
+```bash
+conda env create -f environment.yml
+conda activate dmeyf-cp02
+```
+
+Una sola vez (o cuando cambien las features o los modelos): construye el estado inicial
+con 2019 y lo guarda como snapshot.
+
+```bash
+python herramientas/inicializar.py
+```
+
+Genera los archivos de ensayo 202001 a 202006 en `datos/inputs_simulados/`:
+
+```bash
+python herramientas/preparar_inputs.py
+```
+
+Por cada mes: copiar el archivo a `input/` y correr
+
+```bash
+python correr_pipeline.py
+```
+
+Para volver al estado inicial y empezar a probar de nuevo:
+
+```bash
+python herramientas/resetear.py
+```
+
+### Si una corrida se cae
+
+Cada corrida escribe primero en `estado/staging/<yyyymm>/`, y cada etapa terminada deja
+una marca. La base oficial recién se actualiza al final (commit). Si algo falla, se
+vuelve a correr `correr_pipeline.py` y retoma desde la etapa donde quedó; la base nunca
+queda a medio escribir.
+
+## Estructura
+
+```
+config.yaml           rutas, umbrales, ganancia y modelos: todo lo que se ajusta sin tocar código
+correr_pipeline.py    el comando que se corre en clase: procesa el mes que está en input/
+
+herramientas/         preparar y operar el entorno (no son parte del pipeline)
+  inicializar.py      estado inicial con 2019 (una vez)
+  resetear.py         vuelve al estado inicial (cada vez que se quiere empezar de nuevo)
+  preparar_inputs.py  archivos de ensayo 202001-202006 (una vez)
+
+pipeline/
+  validar.py          etapa 1
+  actualizar.py       etapa 2: neutralizar y clase de M-2
+  features.py         etapa 2: feature engineering
+  evaluar.py          etapa 3
+  predecir.py         etapa 4
+  reportar.py         etapa 5
+  base_datos.py       único lugar que lee y escribe el estado (staging y commit incluidos)
+
+modelos/
+  modelo_a.py         un archivo por modelo: cómo se entrena, cómo predice, cuándo reentrena
+  modelo_b.py
+  entrenados/         los modelos entrenados (.txt de LightGBM), no se suben a GitHub
+
+exploracion/          pruebas del grupo, solo con datos 2019; lo que funciona pasa a pipeline/
+
+input/  output/  reportes/  estado/  estado_inicial/  datos/
+```
+
+`estado/`, `estado_inicial/` y `datos/` no se suben a GitHub. El dataset completo de la cátedra va en `datos/`.
+
+**Agregar un modelo:** copiar `modelos/modelo_a.py` como `modelo_c.py`, cambiar lo que haga
+falta y sumarlo en `config.yaml`. El pipeline no se toca.
+
+## Quién hace qué
+
+| Parte | Responsable |
+|---|---|
+| Validar | _a definir_ |
+| Actualizar + features | _a definir_ |
+| Evaluar y decidir | _a definir_ |
+| Predecir + modelos | _a definir_ |
+| Reportar | _a definir_ |
+| Base de datos y orquestador | _a definir_ |
+
+## Pendientes
+
+- Output: ¿todos los clientes o solo los elegidos? (a confirmar con la cátedra)
+- Regla de elección del campeón y de reentrenamiento.
+- Corte inicial para nov-19 y dic-19 (todavía no hay curva de test).
+- Formato del reporte (Excel o HTML).

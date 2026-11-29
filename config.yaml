@@ -1,0 +1,42 @@
+# Todo lo que se ajusta sin tocar código. Los valores marcados "a definir" son provisorios.
+
+rutas:
+  input: input
+  procesados: input/procesados
+  output: output
+  reportes: reportes
+  estado: estado
+  estado_inicial: estado_inicial   # snapshot fuera de estado/: el reset borra estado/ y copia esto
+  staging: estado/staging
+  modelos_entrenados: modelos/entrenados
+  dataset_completo: datos/competencia_02_crudo.csv.gz
+  inputs_simulados: datos/inputs_simulados
+
+meses:
+  desarrollo: [201901, 201912]   # único período permitido para definir estrategias
+  ensayo: [202001, 202006]
+
+ganancia:
+  acierto: 1072500     # BAJA+2 estimulado
+  error: -27500        # BAJA+1 o CONTINUA estimulado
+
+limite_minutos: 15
+
+validacion:              # a definir con el EDA de 2019
+  caida_clientes_max: 0.05     # alerta si el mes trae X% menos clientes que el anterior
+  rota_si_constante: true      # alerta si una variable es toda cero o toda NA
+  psi_info: 0.10
+  psi_alerta: 0.25
+
+corte:
+  inicial_envios: 11000  # a definir: se usa hasta tener la primera curva de test
+
+modelos:                 # a definir. Cada clave es un archivo en modelos/ (modelo_a.py, ...)
+  A:
+    descripcion: LightGBM baseline
+    ventana_meses: 3
+    reentrenar: cada_mes
+  B:
+    descripcion: a definir
+    ventana_meses: 6
+    reentrenar: si_cae_ganancia

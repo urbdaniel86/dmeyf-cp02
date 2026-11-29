@@ -1,0 +1,24 @@
+# Datos y estado: pesados y regenerables
+datos/
+estado/
+estado_inicial/
+modelos/entrenados/*
+!modelos/entrenados/.gitkeep
+input/*.csv
+input/procesados/*.csv
+output/*.csv
+reportes/*
+!reportes/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# duckdb
+*.duckdb
+*.duckdb.wal
+**/duckdb_tmp/
+
+# Editor
+.vscode/

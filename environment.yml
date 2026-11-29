@@ -1,0 +1,19 @@
+# Entorno del pipeline. Todos usamos las mismas versiones: LightGBM depende del build
+# (pip y conda-forge dan resultados distintos), así que se instala solo desde acá.
+#
+#   conda env create -f environment.yml
+#   conda activate dmeyf-cp02
+name: dmeyf-cp02
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10.19
+  - pandas=2.3.3
+  - numpy=2.2.5
+  - lightgbm=4.7.0
+  - scikit-learn=1.7.2
+  - pyarrow=21.0.0
+  - duckdb=1.5.5
+  - pyyaml=6.0.3
+  - matplotlib=3.10.9
+  - openpyxl
