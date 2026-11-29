@@ -52,7 +52,7 @@ con 2019 y lo guarda como snapshot.
 python herramientas/inicializar.py
 ```
 
-Genera los archivos de ensayo 202001 a 202006 en `datos/inputs_simulados/`:
+Genera los archivos de ensayo 202001 a 202006 en `datos/inputs_prueba/`:
 
 ```bash
 python herramientas/preparar_inputs.py
