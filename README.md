@@ -83,10 +83,11 @@ queda a medio escribir.
 config.yaml           rutas, umbrales, ganancia y modelos: todo lo que se ajusta sin tocar código
 correr_pipeline.py    el comando que se corre en clase: procesa el mes que está en input/
 
-herramientas/         preparar y operar el entorno (no son parte del pipeline)
+herramientas/         preparar y operar el entorno, más las funciones comunes
   inicializar.py      estado inicial con 2019 (una vez)
   resetear.py         vuelve al estado inicial (cada vez que se quiere empezar de nuevo)
   preparar_inputs.py  archivos de ensayo 202001-202006 (una vez)
+  funciones_comunes.py  lo que usan varios archivos (por ejemplo, sumar_meses): se importa, no se copia
 
 pipeline/
   validar.py          etapa 1
@@ -98,8 +99,8 @@ pipeline/
   base_datos.py       único lugar que lee y escribe el estado (staging y commit incluidos)
 
 modelos/
-  modelo_a.py         un archivo por modelo: cómo se entrena, cómo predice, cuándo reentrena
-  modelo_b.py
+  modelo_a.py         H2: 6 meses, congelado (campeón inicial)
+  modelo_b.py         H3: 4 meses ponderados por recencia, reentrenable (retador)
   entrenados/         los modelos entrenados (.txt de LightGBM), no se suben a GitHub
 
 exploracion/          pruebas del grupo, solo con datos 2019; lo que funciona pasa a pipeline/
@@ -109,8 +110,13 @@ input/  output/  reportes/  estado/  estado_inicial/  datos/
 
 `estado/`, `estado_inicial/` y `datos/` no se suben a GitHub. El dataset completo de la cátedra va en `datos/`.
 
-**Agregar un modelo:** copiar `modelos/modelo_a.py` como `modelo_c.py`, cambiar lo que haga
-falta y sumarlo en `config.yaml`. El pipeline no se toca.
+**Agregar un modelo:** copiar `modelos/modelo_a.py` como `modelo_c.py`, cambiar la receta
+(las constantes del principio) y sumarlo en `config.yaml`. El pipeline no se toca.
+
+**Estrategia de modelos:** A (H2) se entrena una vez en `inicializar.py` y queda congelado:
+reentrenarlo tarda ~10 min por semilla y no entra en los 15 minutos. B (H3) es barato
+(~0.7 min por semilla) y es el que se puede reentrenar. Si A se degrada, B se reentrena y
+pasa a ser campeón.
 
 ## Quién hace qué
 
@@ -126,6 +132,6 @@ falta y sumarlo en `config.yaml`. El pipeline no se toca.
 ## Pendientes
 
 - Output: ¿todos los clientes o solo los elegidos? (a confirmar con la cátedra)
-- Regla de elección del campeón y de reentrenamiento.
+- Qué es "A se degrada": la regla que dispara el reentreno de B y el cambio de campeón.
 - Corte inicial para nov-19 y dic-19 (todavía no hay curva de test).
 - Formato del reporte (Excel o HTML).
