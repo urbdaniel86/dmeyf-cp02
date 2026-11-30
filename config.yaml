@@ -31,12 +31,10 @@ validacion:              # a definir con el EDA de 2019
 corte:
   inicial_envios: 11000  # a definir: se usa hasta tener la primera curva de test
 
-modelos:                 # a definir. Cada clave es un archivo en modelos/ (modelo_a.py, ...)
+# Modelos activos. Cada clave es un archivo en modelos/ (A -> modelo_a.py). La receta
+# (ventana, pesos, hiperparámetros) vive en el .py; sacar una entrada lo desactiva.
+modelos:
   A:
-    descripcion: LightGBM baseline
-    ventana_meses: 3
-    reentrenar: cada_mes
+    descripcion: H2 · 6 meses, congelado (campeón inicial)
   B:
-    descripcion: a definir
-    ventana_meses: 6
-    reentrenar: si_cae_ganancia
+    descripcion: H3 · 4 meses ponderados por recencia, reentrenable (retador)

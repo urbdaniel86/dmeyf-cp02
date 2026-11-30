@@ -58,10 +58,14 @@ Estas reglas sostienen todo el diseño. No las cambies sin que el grupo lo decid
    faltante, tipo incorrecto): pone NA, lo registra y sigue. Info: solo registra. Una
    variable rota nunca justifica perder el mes.
 8. **Un archivo por modelo en `modelos/`** (`modelo_a.py`, `modelo_b.py`, …), todos con la
-   misma forma: `entrenar`, `predecir`, `debe_reentrenar`. Un modelo nuevo es una copia de
-   `modelo_a.py` más una entrada en `config.yaml`; el pipeline no se toca. Los modelos
-   entrenados (`.txt` de LightGBM) se guardan en `modelos/entrenados/` a través de
-   `base_datos.py`.
+   misma forma: `REENTRENABLE`, `meses_entrenamiento`, `entrenar`, `predecir`. Son
+   autocontenidos a propósito (repiten código): un modelo nuevo es una copia de
+   `modelo_a.py` con otra receta más una entrada en `config.yaml`; el pipeline no se toca.
+   Los modelos no leen ni escriben archivos: reciben DataFrames y devuelven modelos o
+   probabilidades. Los entrenados (`.txt` de LightGBM) se guardan en `modelos/entrenados/`
+   a través de `base_datos.py`. Hoy: **A = H2** (6 meses, congelado, campeón inicial) y
+   **B = H3** (4 meses ponderados, reentrenable, retador). Cuándo se reentrena y quién es
+   campeón lo decide `pipeline/evaluar.py`, no el modelo.
 9. **`herramientas/`** (`inicializar.py`, `resetear.py`, `preparar_inputs.py`) prepara y opera
    el entorno: no es parte del pipeline. `resetear.py` vuelve al snapshot de
    `estado_inicial/`. `inicializar.py` construye ese snapshot con 2019 e incluye el
@@ -72,7 +76,8 @@ Vocabulario del grupo: la etapa 4 se llama **predecir** (no "scorear"), y sus re
 
 ## En qué estado está el código
 
-Los `.py` todavía **solo tienen un docstring** que describe su responsabilidad. Las firmas
+Los modelos de `modelos/` ya están implementados. El resto de los `.py` todavía **solo tiene
+un docstring** que describe su responsabilidad. Las firmas
 de las funciones se van a definir **en conjunto**, porque los archivos dependen entre sí.
 
 - No inventes firmas para archivos que no son de tu humano. Si tu archivo necesita algo de
@@ -83,8 +88,9 @@ de las funciones se van a definir **en conjunto**, porque los archivos dependen 
 
 **Pendientes que decide el grupo, no vos:**
 
-- Regla de elección del campeón.
-- Estrategia de reentrenamiento de cada modelo (cuándo y con qué ventana).
+- Regla de cambio de campeón y de reentrenamiento de B. La idea acordada: A (H2) queda
+  congelado; si se degrada, B (H3) se reentrena y pasa a ser campeón. Falta definir qué
+  es "se degrada" (va en `pipeline/evaluar.py`).
 - Corte inicial para nov-19 y dic-19 (todavía no hay curva de test).
 - Output: ¿todos los clientes o solo los elegidos? (a confirmar con la cátedra)
 - Formato del reporte (Excel o HTML).
