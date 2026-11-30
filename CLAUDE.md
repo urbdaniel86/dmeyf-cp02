@@ -70,6 +70,10 @@ Estas reglas sostienen todo el diseño. No las cambies sin que el grupo lo decid
    el entorno: no es parte del pipeline. `resetear.py` vuelve al snapshot de
    `estado_inicial/`. `inicializar.py` construye ese snapshot con 2019 e incluye el
    calentamiento de nov-19 y dic-19.
+10. **`herramientas/funciones_comunes.py`** tiene las funciones que usan varios archivos
+    (por ejemplo, `sumar_meses` para la aritmética de meses `yyyymm`). Antes de escribir
+    una función, fijate si ya está ahí. Si la necesita más de un archivo, va ahí y se
+    importa (`from herramientas.funciones_comunes import ...`); nunca se copia.
 
 Vocabulario del grupo: la etapa 4 se llama **predecir** (no "scorear"), y sus resultados son
 **predicciones** (no "scores").

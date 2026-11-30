@@ -83,10 +83,11 @@ queda a medio escribir.
 config.yaml           rutas, umbrales, ganancia y modelos: todo lo que se ajusta sin tocar código
 correr_pipeline.py    el comando que se corre en clase: procesa el mes que está en input/
 
-herramientas/         preparar y operar el entorno (no son parte del pipeline)
+herramientas/         preparar y operar el entorno, más las funciones comunes
   inicializar.py      estado inicial con 2019 (una vez)
   resetear.py         vuelve al estado inicial (cada vez que se quiere empezar de nuevo)
   preparar_inputs.py  archivos de ensayo 202001-202006 (una vez)
+  funciones_comunes.py  lo que usan varios archivos (por ejemplo, sumar_meses): se importa, no se copia
 
 pipeline/
   validar.py          etapa 1

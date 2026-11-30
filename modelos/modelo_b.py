@@ -14,6 +14,8 @@ Misma forma que modelo_a.py (ver ahí).
 import lightgbm as lgb
 import numpy as np
 
+from herramientas.funciones_comunes import sumar_meses
+
 NOMBRE = 'H3 recencia'
 REENTRENABLE = True
 
@@ -45,11 +47,6 @@ PARAMS = {
     'bagging_fraction': 0.8707072164990015,
     'num_iterations': 140,
 }
-
-
-def sumar_meses(yyyymm, k):
-    total = (yyyymm // 100) * 12 + yyyymm % 100 - 1 + k
-    return (total // 12) * 100 + total % 12 + 1
 
 
 def meses_entrenamiento(ultimo_mes_con_clase):
