@@ -22,11 +22,13 @@ ganancia:
 
 limite_minutos: 15
 
-validacion:              # a definir con el EDA de 2019
-  caida_clientes_max: 0.05     # alerta si el mes trae X% menos clientes que el anterior
-  rota_si_constante: true      # alerta si una variable es toda cero o toda NA
-  psi_info: 0.10
-  psi_alerta: 0.25
+validacion:              # provisorios: a ajustar con el EDA de 2019
+  caida_clientes_max: 0.05     # ALERTA si el mes trae más de 5% menos clientes que el anterior
+  rota_nulos_min: 0.999        # rota (se neutraliza) si al menos esta fracción es NA...
+  vacia_en_2019: 0.95          # ...o si es constante, salvo que en 2019 ya fuera casi toda NA o cero
+  psi_bins: 10                 # bins de la referencia de 2019 para el PSI
+  psi_info: 0.10               # drift: INFO desde acá
+  psi_alerta: 0.25             # drift: ALERTA desde acá (solo se registra, no se neutraliza)
 
 corte:
   inicial_envios: 11000  # a definir: se usa hasta tener la primera curva de test
