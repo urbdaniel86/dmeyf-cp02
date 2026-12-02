@@ -12,7 +12,9 @@ Qué hay en estado/:
   nulos, bins para el PSI). La escribe inicializar.py.
 - registro.json: los meses ya procesados.
 - staging/<yyyymm>/: la corrida en curso (ver abajo).
-Los modelos entrenados (.txt de LightGBM) van a ir en modelos/entrenados/.
+Los modelos entrenados (.txt de LightGBM) van en modelos/entrenados/<estrategia>/, uno por
+semilla (semilla_0.txt, semilla_1.txt, ...). Un reentreno durante la corrida queda en
+staging/<yyyymm>/modelos/<estrategia>/ y reemplaza a los vigentes recién en el commit.
 
 Checkpoint: durante la corrida del mes M, todo se escribe en estado/staging/M/ con la
 misma estructura, y cada etapa deja una marca <etapa>.ok al terminar. Al leer, lo que
@@ -27,6 +29,7 @@ import json
 import os
 import shutil
 
+import lightgbm as lgb
 import pandas as pd
 
 from herramientas.funciones_comunes import ruta
@@ -41,6 +44,7 @@ class BaseDatos:
     def __init__(self, cfg):
         self.estado = ruta(cfg, 'estado')
         self.staging = ruta(cfg, 'staging')
+        self.modelos = ruta(cfg, 'modelos_entrenados')
 
     def _raiz(self, corrida):
         return self.staging / str(corrida) if corrida else self.estado
@@ -111,6 +115,58 @@ class BaseDatos:
         archivo = self.estado / 'tablas' / f'{nombre}.parquet'
         return pd.read_parquet(archivo) if archivo.exists() else None
 
+    def reemplazar_en_tabla(self, nombre, df, columna, valor):
+        """Solo para herramientas: en la tabla de la base, cambia las filas con
+        columna == valor por las de df (con mes_corrida 0, como escribir_tabla sin corrida).
+
+        Sirve para rehacer el calentamiento de una sola estrategia (columna='estrategia')
+        sin duplicar sus filas ni tocar las de las otras.
+        """
+        assert (df[columna] == valor).all(), f'df trae filas con {columna} distinto de {valor}'
+        previo = self._leer_tabla_base(nombre)
+        if previo is not None:
+            previo = previo[previo[columna] != valor]
+        _escribir_parquet(self.estado / 'tablas' / f'{nombre}.parquet',
+                          pd.concat([previo, df.assign(mes_corrida=0)], ignore_index=True))
+
+    # ------------------------------------------------------------------ modelos entrenados
+
+    def guardar_modelos(self, estrategia, modelos, corrida=None):
+        """Guarda los lgb.Booster de una estrategia (uno por semilla, en orden) y reemplaza
+        los que tenía.
+
+        Con corrida van al staging: un reentreno a mitad de corrida no toca los vigentes, y
+        pasan a modelos/entrenados/ en el commit. Sin corrida (inicializar), van directo.
+        """
+        destino = self._carpeta_modelos(estrategia, corrida)
+        temporal = destino.with_name(destino.name + '.tmp')
+        shutil.rmtree(temporal, ignore_errors=True)
+        temporal.mkdir(parents=True)
+        for i, modelo in enumerate(modelos):
+            modelo.save_model(str(temporal / f'semilla_{i}.txt'))
+        _reemplazar_carpeta(temporal, destino)
+
+    def leer_modelos(self, estrategia, corrida=None):
+        """Los lgb.Booster vigentes de la estrategia, en orden de semilla. Con corrida, si la
+        estrategia se reentrenó en esta corrida, los del staging."""
+        carpetas = ([self._carpeta_modelos(estrategia, corrida)] if corrida else []) + \
+                   [self._carpeta_modelos(estrategia)]
+        for carpeta in carpetas:
+            archivos = sorted(carpeta.glob('semilla_*.txt'), key=lambda a: int(a.stem.split('_')[1]))
+            if archivos:
+                return [lgb.Booster(model_file=str(a)) for a in archivos]
+        raise FileNotFoundError(f'No hay modelos entrenados de {estrategia}')
+
+    def existen_modelos(self, estrategia, corrida=None):
+        carpetas = ([self._carpeta_modelos(estrategia, corrida)] if corrida else []) + \
+                   [self._carpeta_modelos(estrategia)]
+        return any(any(c.glob('semilla_*.txt')) for c in carpetas)
+
+    def _carpeta_modelos(self, estrategia, corrida=None):
+        if corrida:
+            return self._raiz(corrida) / 'modelos' / estrategia
+        return self.modelos / estrategia
+
     # ------------------------------------------------------------------ referencia de 2019
 
     def guardar_referencia(self, referencia):
@@ -138,6 +194,16 @@ class BaseDatos:
         origen = self._raiz(corrida)
         for carpeta in sorted(p for p in origen.iterdir() if p.is_dir()):
             if carpeta.name in CATEGORIAS_TEMPORALES:
+                continue
+            if carpeta.name == 'modelos':
+                # Los modelos reentrenados en la corrida reemplazan a los vigentes
+                for origen_modelos in sorted(p for p in carpeta.iterdir()
+                                             if p.is_dir() and not p.name.endswith('.tmp')):
+                    destino = self.modelos / origen_modelos.name
+                    temporal = destino.with_name(destino.name + '.tmp')
+                    shutil.rmtree(temporal, ignore_errors=True)
+                    shutil.copytree(origen_modelos, temporal)
+                    _reemplazar_carpeta(temporal, destino)
                 continue
             for archivo in sorted(carpeta.glob('*.parquet')):
                 if carpeta.name == 'tablas':
@@ -175,3 +241,11 @@ def _escribir_texto(archivo, texto):
     temporal = archivo.with_suffix('.tmp')
     temporal.write_text(texto, encoding='utf-8')
     os.replace(temporal, archivo)
+
+
+def _reemplazar_carpeta(temporal, destino):
+    # Una carpeta no se puede renombrar encima de otra: se borra la vieja y se renombra la
+    # nueva. Si se corta justo en el medio, falta la carpeta, pero el staging sigue ahí (el
+    # mes no figura procesado) y repetir el commit o la etapa la vuelve a armar
+    shutil.rmtree(destino, ignore_errors=True)
+    os.replace(temporal, destino)

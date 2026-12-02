@@ -100,6 +100,12 @@ de las funciones se van a definir **en conjunto**, porque los archivos dependen 
   `leer_tabla(nombre, corrida)`.
 - Checkpoint: `marcar_etapa(corrida, etapa)`, `etapa_terminada(corrida, etapa)`,
   `commit(corrida)`, `descartar_staging(corrida)`.
+- Modelos entrenados (uno por semilla, en `modelos/entrenados/<estrategia>/`):
+  `guardar_modelos(estrategia, modelos, corrida)`, `leer_modelos(estrategia, corrida)`,
+  `existen_modelos(estrategia, corrida)`. Un reentreno con corrida queda en staging y
+  reemplaza a los vigentes recién en el commit.
+- Solo herramientas: `reemplazar_en_tabla(nombre, df, columna, valor)`, para rehacer el
+  calentamiento de una estrategia sin duplicar sus filas.
 - Registro y referencia: `meses_procesados()`, `ultimo_mes_procesado()`,
   `marcar_procesados(meses)`, `guardar_referencia()` / `leer_referencia()`.
 - `corrida` es el mes que se está procesando: con corrida, se escribe en su staging y al
