@@ -42,13 +42,14 @@ Estas reglas sostienen todo el diseño. No las cambies sin que el grupo lo decid
 2. **Checkpoint con staging y commit.** Cada etapa escribe en `estado/staging/<yyyymm>/` y
    deja una marca al terminar. La base oficial solo se actualiza en el commit final. Nada
    escribe en la base oficial en el medio de una corrida.
-3. **Los valores ajustables van en `config.yaml`.** Rutas, umbrales, ganancia, corte inicial,
-   modelos activos. Nada de números mágicos ni rutas escritas a mano en el código. La lógica
-   sí va en el código: el config tiene valores, no reglas.
+3. **Los valores ajustables van en `config.yaml`.** Rutas, umbrales, ganancia, margen del
+   campeón, ventana del corte, modelos activos. Nada de números mágicos ni rutas escritas a
+   mano en el código. La lógica sí va en el código: el config tiene valores, no reglas.
 4. **La clase se calcula solo para M-2, y es definitiva.** Cuando llega el mes M:
    BAJA+2 = estaba en M-1 y no está en M; BAJA+1 = no estaba en M-1 ni está en M;
    CONTINUA = está en M (incluye al que faltó en M-1 y volvió: regla de la cátedra).
-   Nunca se reescribe una clase ya calculada. No se calcula la BAJA+1 de M-1.
+   Nunca se reescribe una clase ya calculada. No se calcula la BAJA+1 de M-1. Si la etapa 2
+   encuentra una clase que ya existe, no la recalcula y registra un aviso.
 5. **Las variables rotas se neutralizan (NA) antes del feature engineering**, para que lags
    y deltas no hereden ceros falsos.
 6. **El corte es una cantidad de envíos (top N)**, no un umbral de probabilidad: sobrevive al
@@ -113,15 +114,35 @@ de las funciones se van a definir **en conjunto**, porque los archivos dependen 
 - Si el docstring de un archivo dice qué hace, respetalo. Si te parece que está mal,
   decíselo a tu humano; no lo cambies en silencio.
 
+**Decisiones del grupo** (esquema v5, 02/12/2026):
+
+- **Dos fases.** Fase 1: A y B corren en paralelo, cada una con su curva, su corte y su
+  lista. Fase 2: compiten y sale un solo output, el del campeón. En las dos fases, todas las
+  estrategias predicen y se guardan todos los meses: sin eso no hay curvas para compararlas.
+- **Campeón (fase 2): R1 + margen.** Cada mes se mira la curva de M-2: la retadora pasa a
+  campeona si su ganancia supera a la del campeón por más del margen (`config.yaml`). Cada
+  estrategia se mide en su propio N, sacado con la regla del corte.
+- **Corte.** Sobre la curva de ganancia de M-2 de cada estrategia (probabilidad = promedio de
+  las 5 semillas), se promedia cada punto con sus vecinos (±k envíos, `config.yaml`) y N es
+  donde ese promedio es máximo.
+- **Reentreno.** B se reentrena todos los meses con los 4 meses con clase que terminan en
+  M-2. A queda congelada.
+- **Calentamiento** (`inicializar.py`). Clase de 201901 a 201910 de una sola vez. Por
+  estrategia: test de sep-19 y de oct-19, y reentreno para predecir nov-19 y dic-19. Se guarda
+  por estrategia, con una huella de cada `.py`. No hay corte inicial: nov y dic toman el
+  corte de sus tests. El test de oct-19 tiene que reproducir los experimentos:
+  A 292,3 M · AUC 0,9232 · N 4.091; B 290,1 M · AUC 0,9240 · N 4.011.
+- **Output.** Todos los clientes del mes, con `probabilidad` y `enviar` (1 a los top N, 0 al
+  resto).
+- **Alerta "caen las dos".** El reporte avisa si las dos estrategias tienen una ganancia más de
+  X% abajo de su promedio de los últimos meses (X en `config.yaml`).
+
 **Pendientes que decide el grupo, no vos:**
 
-- Regla de cambio de campeón y de reentrenamiento de B. La idea acordada: A (H2) queda
-  congelado; si se degrada, B (H3) se reentrena y pasa a ser campeón. Falta definir qué
-  es "se degrada" (va en `pipeline/evaluar.py`).
-- Corte inicial para nov-19 y dic-19 (todavía no hay curva de test).
-- Output: ¿todos los clientes o solo los elegidos? (a confirmar con la cátedra)
-- Formato del reporte (Excel o HTML).
+- Formato del reporte (dashboard en HTML o Excel).
 - Umbrales de validación (salen del análisis de 2019).
+- Medir en la VM, con 8 hilos, cuánto tarda el reentreno de B (tiene que entrar en los 15
+  minutos) y cuánto tarda `inicializar.py`.
 
 ## Cómo trabaja el grupo con git
 
