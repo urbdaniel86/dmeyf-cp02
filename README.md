@@ -73,6 +73,16 @@ python herramientas/inicializar.py
 - **Si se corta:** se vuelve a correr. Lo terminado se saltea (cada estrategia tiene una
   huella de su `.py` y de `features.py`); la estrategia que quedó a medias se rehace entera.
 
+**Paso 2b. Archivos de ensayo** (solo para probar antes de la clase; una vez)
+
+```bash
+python herramientas/preparar_inputs.py
+```
+
+Deja `202001.csv` a `202006.csv` en `datos/inputs_prueba/`. En el paso 3, `<ruta>` es esa
+carpeta. En clase no hace falta: los archivos los trae la cátedra. Para probar la
+validación con archivos rotos, ver "Archivos de prueba", abajo.
+
 **Paso 3. Correr un mes** (se repite por cada mes, en orden)
 
 ```bash
