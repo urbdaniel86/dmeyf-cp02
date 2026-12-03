@@ -1,15 +1,11 @@
 """Vuelve al estado inicial para empezar a probar de nuevo. Tarda segundos.
 
-Borra estado/, output/, reportes/ y modelos/entrenados/, devuelve a input/ los csv de
-input/procesados/ (o los borra) y copia el snapshot de estado_inicial/ (que incluye los
-modelos entrenados iniciales).
+Borra estado/, output/, reportes/, modelos/entrenados/ y los csv de input/procesados/, y
+copia el snapshot de estado_inicial/ (que incluye los modelos entrenados iniciales).
 No reentrena nada: para eso está herramientas/inicializar.py.
 
     python herramientas/resetear.py              # pregunta antes de borrar
     python herramientas/resetear.py --si         # sin preguntar
-    python herramientas/resetear.py --devolver   # los csv procesados vuelven a input/
-
-Por defecto los csv de input/procesados/ se borran: son copias de datos/inputs_prueba/.
 
 También puede deshacer meses en lugar de volver al principio (un "undo"):
 
@@ -17,9 +13,11 @@ También puede deshacer meses en lugar de volver al principio (un "undo"):
     python herramientas/resetear.py --hasta 202006    # deshace hasta que el último sea 202006
 
 Solo se deshacen meses de 2020 en adelante (los que procesó correr_pipeline). Por cada mes
-deshecho se borra su output/churn_<yyyymm>.csv; su csv queda en input/procesados/ (con
---devolver, el del mes más viejo deshecho vuelve a input/, listo para correr). El reporte
-queda desactualizado hasta la próxima corrida.
+deshecho se borran su output/churn_<yyyymm>.csv y su csv de input/procesados/: el mes deja
+de estar procesado. El reporte queda desactualizado hasta la próxima corrida.
+
+Los csv de input/procesados/ se borran: hay que tener los originales en otro lado (los de
+ensayo están en datos/inputs_prueba/).
 """
 import argparse
 import shutil
@@ -44,7 +42,7 @@ def vaciar(carpeta, patron='*'):
     return borrados
 
 
-def deshacer(cfg, bd, hasta, preguntar, devolver):
+def deshacer(cfg, bd, hasta, preguntar):
     """Deshace meses, del último para atrás, hasta que el último procesado sea `hasta`."""
     primero = cfg['meses']['ensayo'][0]   # el primer mes que procesa correr_pipeline
     procesados = bd.meses_procesados()
@@ -68,23 +66,16 @@ def deshacer(cfg, bd, hasta, preguntar, devolver):
     for _ in a_deshacer:
         mes = bd.deshacer_ultimo()
         (ruta(cfg, 'output') / f'churn_{mes}.csv').unlink(missing_ok=True)
+        (ruta(cfg, 'procesados') / f'{mes}.csv').unlink(missing_ok=True)
         print(f'{mes} deshecho')
 
     print(f'Ahora el último mes procesado es {bd.ultimo_mes_procesado()}')
-    siguiente = a_deshacer[0]
-    archivo = ruta(cfg, 'procesados') / f'{siguiente}.csv'
-    if devolver and archivo.exists():
-        shutil.move(archivo, ruta(cfg, 'input') / archivo.name)
-        print(f'{archivo.name} volvió a input/: listo para correr_pipeline.py')
-    else:
-        print(f'El próximo a correr es {siguiente}: copiá su csv a input/')
+    print(f'El próximo a correr es {a_deshacer[0]}: copiá su csv a input/')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--si', action='store_true', help='no pregunta antes de borrar')
-    parser.add_argument('--devolver', action='store_true',
-                        help='mueve los csv de input/procesados/ a input/ en lugar de borrarlos')
     deshacer_grupo = parser.add_mutually_exclusive_group()
     deshacer_grupo.add_argument('--deshacer', action='store_true', help='deshace el último mes procesado')
     deshacer_grupo.add_argument('--hasta', type=int, help='deshace meses hasta que el último procesado sea este')
@@ -95,7 +86,7 @@ def main():
     if args.deshacer or args.hasta:
         ultimo = bd.ultimo_mes_procesado()
         hasta = args.hasta if args.hasta else (sumar_meses(ultimo, -1) if ultimo else None)
-        deshacer(cfg, bd, hasta, not args.si, args.devolver)
+        deshacer(cfg, bd, hasta, not args.si)
         return
     if not bd.existe_snapshot():
         sys.exit(f'No hay snapshot en {ruta(cfg, "estado_inicial")}: '
@@ -109,16 +100,10 @@ def main():
     salidas = vaciar(ruta(cfg, 'output'), '*.csv')
     reportes = vaciar(ruta(cfg, 'reportes'))
 
-    procesados = sorted(ruta(cfg, 'procesados').glob('*.csv'))
-    for archivo in procesados:
-        if args.devolver:
-            shutil.move(archivo, ruta(cfg, 'input') / archivo.name)
-        else:
-            archivo.unlink()
+    procesados = vaciar(ruta(cfg, 'procesados'), '*.csv')
 
     print(f'Estado restaurado: procesado hasta {bd.ultimo_mes_procesado()}')
-    print(f'Borrados: {salidas} outputs, {reportes} reportes · {len(procesados)} csv procesados '
-          f'{"devueltos a input/" if args.devolver else "borrados"}')
+    print(f'Borrados: {salidas} outputs, {reportes} reportes, {procesados} csv procesados')
     pendientes = sorted(p.name for p in ruta(cfg, 'input').glob('*.csv'))
     if pendientes:
         print(f'Ojo: en input/ hay {", ".join(pendientes)}; correr_pipeline toma uno solo')

@@ -78,8 +78,9 @@ python herramientas/resetear.py --deshacer        # deshace el último mes proce
 python herramientas/resetear.py --hasta 202006    # deshace hasta que el último sea 202006
 ```
 
-Solo se deshacen meses de 2020 en adelante. Los csv deshechos quedan en `input/procesados/`;
-con `--devolver`, el del próximo mes a correr vuelve a `input/`.
+Solo se deshacen meses de 2020 en adelante. Deshacer un mes borra su output y su csv de
+`input/procesados/` (deja de estar procesado): para volver a correrlo hay que copiar el csv
+original a `input/`.
 
 ### Si una corrida se cae
 
