@@ -45,6 +45,7 @@ class BaseDatos:
         self.estado = ruta(cfg, 'estado')
         self.staging = ruta(cfg, 'staging')
         self.modelos = ruta(cfg, 'modelos_entrenados')
+        self.estado_inicial = ruta(cfg, 'estado_inicial')
 
     def _raiz(self, corrida):
         return self.staging / str(corrida) if corrida else self.estado
@@ -215,6 +216,35 @@ class BaseDatos:
         # Último paso: recién acá el mes cuenta como procesado
         self.marcar_procesados([corrida])
         self.descartar_staging(corrida)
+
+    # ------------------------------------------------------------------ snapshot (herramientas)
+    # estado_inicial/ tiene dos carpetas: estado/ (sin staging) y modelos/ (los entrenados)
+
+    def existe_snapshot(self):
+        return (self.estado_inicial / 'estado' / 'registro.json').exists()
+
+    def guardar_snapshot(self):
+        """Solo inicializar.py: copia el estado y los modelos entrenados a estado_inicial/."""
+        temporal = self.estado_inicial.with_name(self.estado_inicial.name + '.tmp')
+        shutil.rmtree(temporal, ignore_errors=True)
+        shutil.copytree(self.estado, temporal / 'estado', ignore=shutil.ignore_patterns('staging'))
+        shutil.copytree(self.modelos, temporal / 'modelos', ignore=shutil.ignore_patterns('.gitkeep'))
+        _reemplazar_carpeta(temporal, self.estado_inicial)
+
+    def restaurar_snapshot(self):
+        """Solo resetear.py: tira el estado y los modelos actuales (staging incluido) y los
+        reemplaza por los de estado_inicial/."""
+        if not self.existe_snapshot():
+            raise FileNotFoundError(f'No hay snapshot en {self.estado_inicial}: '
+                                    'falta correr herramientas/inicializar.py')
+        shutil.rmtree(self.estado, ignore_errors=True)
+        shutil.copytree(self.estado_inicial / 'estado', self.estado)
+        # modelos/entrenados/.gitkeep está en git: se vacía la carpeta sin borrarla
+        self.modelos.mkdir(parents=True, exist_ok=True)
+        for p in self.modelos.iterdir():
+            if p.name != '.gitkeep':
+                shutil.rmtree(p) if p.is_dir() else p.unlink()
+        shutil.copytree(self.estado_inicial / 'modelos', self.modelos, dirs_exist_ok=True)
 
     def _agregar_a_tabla_base(self, nombre, df, corrida):
         # Saca lo que un commit anterior de la misma corrida haya dejado: así repetir el
