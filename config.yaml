@@ -26,6 +26,7 @@ limite_minutos: 15
 
 validacion:              # provisorios: a ajustar con el EDA de 2019
   caida_clientes_max: 0.05     # ALERTA si el mes trae más de 5% menos clientes que el anterior
+  foto_mes_distinto_max: 0.5   # STOP si más de esta fracción de filas trae otro foto_mes (es otro mes)
   rota_nulos_min: 0.999        # rota (se neutraliza) si al menos esta fracción es NA...
   vacia_en_2019: 0.95          # ...o si es constante, salvo que en 2019 ya fuera casi toda NA o cero
   psi_bins: 10                 # bins de la referencia de 2019 para el PSI
@@ -33,6 +34,7 @@ validacion:              # provisorios: a ajustar con el EDA de 2019
   psi_alerta: 0.25             # drift: ALERTA desde acá (solo se registra, no se neutraliza)
 
 campeon:                 # fase 2: R1 + margen
+  inicial: A             # el campeón de ene-20, cuando todavía no hubo ninguno
   margen: 0.04           # a definir: la retadora pasa si supera al campeón por más de esta fracción
 
 corte:
