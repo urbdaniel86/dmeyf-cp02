@@ -67,7 +67,8 @@ python herramientas/inicializar.py
 ```
 
 - **Tiempo:** A tarda ~3 h 20 min (4 entrenamientos de ~50 min con 16 hilos) y B ~15 min.
-  La primera vez también baja el dataset (~700 MB).
+  La primera vez también baja el dataset (~700 MB) y lo convierte a parquet (una sola vez,
+  unos minutos; de ahí en adelante se lee en segundos).
 - **Memoria:** necesita todo 2019 junto para armar la referencia (~2,5 GB, con picos de ~5 GB).
 - **Si se corta:** se vuelve a correr. Lo terminado se saltea (cada estrategia tiene una
   huella de su `.py` y de `features.py`); la estrategia que quedó a medias se rehace entera.

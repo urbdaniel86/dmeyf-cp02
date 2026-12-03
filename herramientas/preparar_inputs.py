@@ -33,8 +33,7 @@ def generar_ensayo(cfg):
     desde, hasta = cfg['meses']['ensayo']
 
     con = duckdb.connect()
-    # sample_size=-1: infiere los tipos mirando todo el archivo, no solo el principio
-    con.execute(f"""CREATE TABLE ensayo AS SELECT * FROM read_csv('{dataset.as_posix()}', sample_size=-1)
+    con.execute(f"""CREATE TABLE ensayo AS SELECT * FROM read_parquet('{dataset.as_posix()}')
                     WHERE {COL_MES} BETWEEN {desde} AND {hasta}""")
     mes = desde
     while mes <= hasta:

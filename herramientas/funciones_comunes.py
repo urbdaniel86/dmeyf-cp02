@@ -11,6 +11,7 @@ import re
 import urllib.request
 from pathlib import Path
 
+import duckdb
 import numpy as np
 import pandas as pd
 import yaml
@@ -50,17 +51,33 @@ def sumar_meses(yyyymm, k):
 
 
 def asegurar_dataset(cfg):
-    """Ruta del dataset completo (rutas.dataset_completo). Si no está, lo descarga de
-    cfg['url_dataset'] (~700 MB). Si ya está, no lo vuelve a bajar."""
-    destino = ruta(cfg, 'dataset_completo')
-    if destino.exists():
-        return destino
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    temporal = destino.with_name(destino.name + '.tmp')
-    print(f'Descargando el dataset en {destino} (~700 MB)...')
-    urllib.request.urlretrieve(cfg['url_dataset'], temporal)
-    os.replace(temporal, destino)   # recién completo pasa a tener el nombre definitivo
-    return destino
+    """Ruta del dataset completo en parquet (rutas.dataset_parquet), para leer con duckdb
+    (read_parquet).
+
+    Si no está, lo arma una sola vez: descarga el csv.gz de cfg['url_dataset'] a
+    rutas.dataset_completo (~700 MB, si no estaba) y lo convierte a parquet. Leer el
+    parquet tarda segundos; el csv.gz, minutos (gzip se descomprime con un solo núcleo).
+    Los tipos son los mismos que leyendo el csv.gz con sample_size=-1.
+    """
+    parquet = ruta(cfg, 'dataset_parquet')
+    if parquet.exists():
+        return parquet
+    csv = ruta(cfg, 'dataset_completo')
+    if not csv.exists():
+        csv.parent.mkdir(parents=True, exist_ok=True)
+        temporal = csv.with_name(csv.name + '.tmp')
+        print(f'Descargando el dataset en {csv} (~700 MB)...')
+        urllib.request.urlretrieve(cfg['url_dataset'], temporal)
+        os.replace(temporal, csv)   # recién completo pasa a tener el nombre definitivo
+    print(f'Convirtiendo {csv.name} a parquet (una sola vez)...')
+    temporal = parquet.with_name(parquet.name + '.tmp')
+    con = duckdb.connect()
+    # sample_size=-1: infiere los tipos mirando todo el archivo, no solo el principio
+    con.execute(f"""COPY (SELECT * FROM read_csv('{csv.as_posix()}', sample_size=-1))
+                    TO '{temporal.as_posix()}' (FORMAT parquet)""")
+    con.close()
+    os.replace(temporal, parquet)   # si se corta a mitad, no queda un parquet incompleto
+    return parquet
 
 
 def mes_de_archivo(archivo):

@@ -6,7 +6,8 @@ herramientas/resetear.py. inicializar escribe directo en la base (corrida=None) 
 puede mezclar con meses que ya procesó correr_pipeline.
 
 0. Dataset: asegurar_dataset() (funciones_comunes) lo descarga de url_dataset (config) a
-   rutas.dataset_completo si no está (~700 MB). Si ya existe, no lo vuelve a bajar: este
+   rutas.dataset_completo si no está (~700 MB) y lo convierte a parquet una sola vez
+   (rutas.dataset_parquet), que se lee en segundos. Si ya existe, no repite nada: este
    script se corre cada vez que cambian las features o los modelos. En la VM, si el
    dataset ya está en el bucket, conviene copiarlo de ahí, que es más rápido.
 1. Carga 201901-201912 del dataset completo en la base (crudo), con el mismo formato que
@@ -136,8 +137,7 @@ def cargar_2019(bd, cfg, meses):
     dataset = asegurar_dataset(cfg)
     print(f'Cargando {meses[0]} a {meses[-1]} de {dataset.name}...')
     con = duckdb.connect()
-    # sample_size=-1: infiere los tipos mirando todo el archivo, no solo el principio
-    con.execute(f"""CREATE TABLE desarrollo AS SELECT * FROM read_csv('{dataset.as_posix()}', sample_size=-1)
+    con.execute(f"""CREATE TABLE desarrollo AS SELECT * FROM read_parquet('{dataset.as_posix()}')
                     WHERE {COL_MES} BETWEEN {meses[0]} AND {meses[-1]}""")
     partes, clientes = [], {}
     for m in meses:

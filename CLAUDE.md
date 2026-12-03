@@ -80,7 +80,7 @@ Estas reglas sostienen todo el diseño. No las cambies sin que el grupo lo decid
     los STOP), `cargar_config`, `ruta` (ruta absoluta de una clave de `config.yaml`),
     `sumar_meses` (aritmética de meses `yyyymm`), `mes_de_archivo`, `calcular_clase` (la
     clase de M-2, con la lógica de la cátedra), `asegurar_dataset` (descarga el dataset
-    completo si no está), `cargar_modelo` (`'A'` → `modelos/modelo_a.py`),
+    completo si no está y lo deja en parquet), `cargar_modelo` (`'A'` → `modelos/modelo_a.py`),
     `armar_entrenamiento` (features + clase de varios meses, para entrenar),
     `agregar_avisos` (tabla `avisos`), y las curvas: `curva_ganancia`, `corte_por_vecinos`,
     `auc` y `medir_predicciones` (todas las métricas de una estrategia en un mes con clase).
