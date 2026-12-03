@@ -33,8 +33,10 @@ validacion:              # provisorios: a ajustar con el EDA de 2019
   psi_info: 0.10               # drift: INFO desde acá
   psi_alerta: 0.25             # drift: ALERTA desde acá (solo se registra, no se neutraliza)
 
-campeon:                 # fase 2: R1 + margen
-  inicial: A             # el campeón de ene-20, cuando todavía no hubo ninguno
+campeon:
+  competir: false        # false = fase 1: cada estrategia saca su csv, sin campeón
+                         # true  = fase 2: compiten (R1 + margen) y sale un csv, el del campeón
+  inicial: A            # el campeón de ene-20, cuando todavía no hubo ninguno
   margen: 0.04           # a definir: la retadora pasa si supera al campeón por más de esta fracción
 
 corte:

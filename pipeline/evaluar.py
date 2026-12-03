@@ -3,9 +3,10 @@
 1. Compara las predicciones que cada estrategia emitió para M-2 con la clase real de M-2:
    curva de ganancia, AUC, corte N y ganancia en ese N. Se saltea si todavía no hay
    predicciones de M-2.
-2. Campeón (fase 2): R1 + margen. La retadora pasa a campeona si su ganancia en su N
-   supera a la del campeón en su N por más del margen (config: campeon.margen). En la
-   fase 1 no hay campeón: cada estrategia sigue su camino.
+2. Campeón, solo en fase 2 (config: campeon.competir = true): R1 + margen. La retadora
+   pasa a campeona si su ganancia en su N supera a la del campeón en su N por más del
+   margen (config: campeon.margen). En fase 1 (competir = false) no hay campeón: cada
+   estrategia sigue su camino y predecir.py saca un csv por cada una.
 3. Reentrena las estrategias reentrenables (hoy B) todos los meses, con los meses con
    clase que terminan en M-2. Los modelos nuevos quedan en staging.
 4. Define el corte de cada estrategia como cantidad de envíos (top N), a partir de su
@@ -13,9 +14,10 @@
    (config: corte.ventana_vecinos).
 Guarda métricas, decisiones y modelos nuevos en staging.
 
-Fase 1 es el calentamiento de inicializar.py (nov-19 y dic-19: cada estrategia con su
-corte, sin campeón). Desde ene-20, esta etapa siempre elige campeón. Si no hay campeón
-anterior, arranca campeon.inicial (config).
+Fase 1 y fase 2 son dos maneras de correr el pipeline entero, no momentos de una
+corrida (config: campeon.competir). En el calentamiento de inicializar.py (nov-19 y
+dic-19) nunca hay campeón. En fase 2, si no hay campeón anterior, arranca
+campeon.inicial (config).
 
 Lo que lee:
 - predicciones/<M-2>.parquet: numero_de_cliente, estrategia, probabilidad (lo escribe
@@ -50,9 +52,12 @@ def ejecutar(mes, bd, cfg):
     metricas = _medir_m2(m2, estrategias, bd, mes, cfg, decisiones_previas, avisos)
     bd.escribir_tabla('metricas', metricas, corrida=mes)
 
-    # 2. Campeón
-    anterior = _campeon_anterior(decisiones_previas, cfg)
-    campeon, motivo = elegir_campeon(anterior, metricas, estrategias, cfg['campeon']['margen'])
+    # 2. Campeón: solo en fase 2. En fase 1 no compiten y ninguna es campeona
+    if cfg['campeon']['competir']:
+        anterior = _campeon_anterior(decisiones_previas, cfg)
+        campeon, motivo = elegir_campeon(anterior, metricas, estrategias, cfg['campeon']['margen'])
+    else:
+        campeon, motivo = None, 'fase 1: no compiten'
 
     # 3. Reentreno de las reentrenables
     reentrenos = []
@@ -84,7 +89,7 @@ def ejecutar(mes, bd, cfg):
               f'{r["ganancia_n"] / 1e6:,.1f} M (pico {r["ganancia_max"] / 1e6:,.1f} M en {r["n_max"]:,})')
     for r in reentrenos:
         print(f'  {r["estrategia"]} reentrenado con {r["meses"]} en {r["segundos"]:.0f} s')
-    print(f'  Campeón: {campeon} ({motivo}) · envíos: '
+    print(f'  Campeón: {campeon or "ninguno"} ({motivo}) · envíos: '
           + ', '.join(f'{d.estrategia} {d.n_envios:,}' for d in decisiones.itertuples()))
     for a in avisos:
         print(f'  AVISO: {a}')

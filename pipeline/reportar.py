@@ -6,15 +6,14 @@ nada). Tres bloques:
 - Modelos (con clase, de M-2): AUC y ganancia por modelo, corte elegido y vecinos, campeón.
 - Operación: tiempo por etapa, reentrenamientos.
 
-Primera versión: un HTML simple (reportes/reporte.html) con tablas: avisos del mes,
+Primera versión: un HTML simple (reportes/reporte.html, que queda en staging y el
+commit publica) con tablas: avisos del mes,
 métricas de cada curva, campeón y envíos, datos, tiempos y reentrenamientos. El formato
 definitivo del dashboard lo decide el grupo.
 """
 import html
 
 import pandas as pd
-
-from herramientas.funciones_comunes import ruta
 
 ETAPA = 'reportar'
 
@@ -29,11 +28,10 @@ def ejecutar(mes, bd, cfg):
                ('Operación (segundos por etapa)', _bloque_operacion(tabla('tiempos'))),
                ('Reentrenamientos', _bloque_reentrenos(tabla('reentrenos')))]
     cuerpo = '\n'.join(f'<h2>{titulo}</h2>\n{contenido}' for titulo, contenido in bloques)
-    destino = ruta(cfg, 'reportes') / 'reporte.html'
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    destino.write_text(_PLANTILLA.format(mes=mes, cuerpo=cuerpo), encoding='utf-8')
+    # Queda en staging: el commit lo publica en reportes/ recién cuando el mes terminó
+    bd.escribir_salida(mes, 'reportes', 'reporte.html', _PLANTILLA.format(mes=mes, cuerpo=cuerpo))
     bd.marcar_etapa(mes, ETAPA)
-    print(f'Reportar {mes}: {destino}')
+    print(f'Reportar {mes}: reporte.html (se publica en reportes/ con el commit)')
 
 
 def _tabla(df):
