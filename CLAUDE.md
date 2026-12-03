@@ -77,18 +77,26 @@ Estas reglas sostienen todo el diseño. No las cambies sin que el grupo lo decid
     script pasa a necesitarla otro, se mueve a `funciones_comunes.py`. Hoy tiene:
     `RAIZ`, `COL_CLIENTE` / `COL_MES` / `COL_CLASE`, `FrenoDePipeline` (la excepción de
     los STOP), `cargar_config`, `ruta` (ruta absoluta de una clave de `config.yaml`),
-    `sumar_meses` (aritmética de meses `yyyymm`), `mes_de_archivo` y `calcular_clase` (la
-    clase de M-2, con la lógica de la cátedra).
+    `sumar_meses` (aritmética de meses `yyyymm`), `mes_de_archivo`, `calcular_clase` (la
+    clase de M-2, con la lógica de la cátedra) y `asegurar_dataset` (descarga el dataset
+    completo si no está).
 
 Vocabulario del grupo: la etapa 4 se llama **predecir** (no "scorear"), y sus resultados son
 **predicciones** (no "scores").
 
 ## En qué estado está el código
 
-Implementados: los modelos de `modelos/`, `herramientas/funciones_comunes.py`, y en
-`pipeline/`: `base_datos.py`, `validar.py`, `actualizar.py` y `features.py`. El resto de
-los `.py` todavía **solo tiene un docstring** que describe su responsabilidad. Las firmas
-de las funciones se van a definir **en conjunto**, porque los archivos dependen entre sí.
+Implementados: los modelos de `modelos/`, `correr_pipeline.py`, en `herramientas/`:
+`funciones_comunes.py`, `preparar_inputs.py` y `resetear.py`, y en `pipeline/`:
+`base_datos.py`, `validar.py`, `actualizar.py`, `features.py` y `reportar.py` (primera
+versión: HTML simple). `evaluar.py` está a medias (curva, corte y AUC, sin `ejecutar`).
+`predecir.py` e `inicializar.py` todavía **solo tienen un docstring**. Las firmas de las
+funciones se van a definir **en conjunto**, porque los archivos dependen entre sí.
+
+`correr_pipeline.py` llama a cada etapa como `ejecutar(archivo, bd, cfg)` (validar) o
+`ejecutar(mes, bd, cfg)` (las demás). Si una etapa no tiene `ejecutar`, frena con un STOP.
+Registra los segundos de cada etapa en la tabla `tiempos` y una copia del config en la tabla
+`configs`.
 
 **Cómo se usa el bibliotecario** (`pipeline/base_datos.py`, clase `BaseDatos(cfg)`):
 
@@ -105,7 +113,9 @@ de las funciones se van a definir **en conjunto**, porque los archivos dependen 
   `existen_modelos(estrategia, corrida)`. Un reentreno con corrida queda en staging y
   reemplaza a los vigentes recién en el commit.
 - Solo herramientas: `reemplazar_en_tabla(nombre, df, columna, valor)`, para rehacer el
-  calentamiento de una estrategia sin duplicar sus filas.
+  calentamiento de una estrategia sin duplicar sus filas. `guardar_snapshot()` (lo usa
+  `inicializar.py` al terminar), `restaurar_snapshot()` (lo usa `resetear.py`) y
+  `existe_snapshot()`: `estado_inicial/` guarda `estado/` (sin staging) y los modelos.
 - Registro y referencia: `meses_procesados()`, `ultimo_mes_procesado()`,
   `marcar_procesados(meses)`, `guardar_referencia()` / `leer_referencia()`.
 - `corrida` es el mes que se está procesando: con corrida, se escribe en su staging y al

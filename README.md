@@ -75,7 +75,18 @@ python herramientas/resetear.py
 Cada corrida escribe primero en `estado/staging/<yyyymm>/`, y cada etapa terminada deja
 una marca. La base oficial recién se actualiza al final (commit). Si algo falla, se
 vuelve a correr `correr_pipeline.py` y retoma desde la etapa donde quedó; la base nunca
-queda a medio escribir.
+queda a medio escribir. Con `--desde <etapa>` se fuerza a repetir desde una etapa (por
+ejemplo, después de corregir código), y con `--reiniciar-mes` se descarta lo hecho y el
+mes empieza de cero.
+
+Para probar la validación con archivos rotos:
+
+```bash
+python herramientas/preparar_inputs.py --sabotear columna --mes 202003 --variable mpayroll
+```
+
+Deja el archivo en `datos/inputs_prueba/saboteados/columna/202003.csv`. Los otros
+sabotajes son `ceros` (variable en cero) y `clientes` (saca una fracción con `--fraccion`).
 
 ## Estructura
 
@@ -113,25 +124,8 @@ input/  output/  reportes/  estado/  estado_inicial/  datos/
 **Agregar un modelo:** copiar `modelos/modelo_a.py` como `modelo_c.py`, cambiar la receta
 (las constantes del principio) y sumarlo en `config.yaml`. El pipeline no se toca.
 
-**Estrategia de modelos:** A (H2) se entrena una vez en `inicializar.py` y queda congelado:
-reentrenarlo tarda ~10 min por semilla y no entra en los 15 minutos. B (H3) es barato
-(~0.7 min por semilla) y es el que se puede reentrenar. Si A se degrada, B se reentrena y
-pasa a ser campeón.
-
-## Quién hace qué
-
-| Parte | Responsable |
-|---|---|
-| Validar | _a definir_ |
-| Actualizar + features | _a definir_ |
-| Evaluar y decidir | _a definir_ |
-| Predecir + modelos | _a definir_ |
-| Reportar | _a definir_ |
-| Base de datos y orquestador | _a definir_ |
-
-## Pendientes
-
-- Output: ¿todos los clientes o solo los elegidos? (a confirmar con la cátedra)
-- Qué es "A se degrada": la regla que dispara el reentreno de B y el cambio de campeón.
-- Corte inicial para nov-19 y dic-19 (todavía no hay curva de test).
-- Formato del reporte (Excel o HTML).
+**Estrategia de modelos:** A (H2) se entrena en `inicializar.py` y queda congelado:
+reentrenarlo tarda ~10 min por semilla y no entra en los 15 minutos. B (H3) es barato y se
+reentrena todos los meses con los 4 meses con clase que terminan en M-2. Las dos predicen
+todos los meses; el campeón cambia si la retadora le gana en la curva de M-2 por más del
+margen de `config.yaml`.
