@@ -4,4 +4,68 @@ Corre todos los modelos sobre M y guarda la probabilidad de todos los clientes d
 modelo (sirve para evaluarlos dentro de dos meses). Escribe output/churn_<yyyymm>.csv
 con el campeón: numero_de_cliente, probabilidad, enviar (1 a los top N del corte).
 Registra métricas sin clase de M: distribución de probabilidades y cantidad de envíos.
+
+No entrena: usa los modelos vigentes de cada estrategia (si evaluar.py reentrenó B en esta
+corrida, los nuevos, que están en staging).
+- predicciones/<M>.parquet (staging): numero_de_cliente, estrategia, probabilidad. Todas las
+  estrategias, todos los clientes.
+- output/churn_<M>.csv: todos los clientes, ordenados por probabilidad del campeón (de
+  mayor a menor; ante empates, por cliente), con enviar = 1 a los top N de decisiones.
+- tabla resumen_predicciones: por estrategia, percentiles de la probabilidad y envíos.
 """
+import os
+
+import numpy as np
+import pandas as pd
+
+from herramientas.funciones_comunes import (COL_CLIENTE, COL_PROB, FrenoDePipeline, cargar_modelo,
+                                            ruta)
+
+ETAPA = 'predecir'
+
+
+def ejecutar(mes, bd, cfg):
+    features = bd.leer_mes('features', mes, corrida=mes)
+    decisiones = bd.leer_tabla('decisiones', corrida=mes)
+    decisiones = decisiones[decisiones['mes'] == mes] if decisiones is not None else None
+    if decisiones is None or decisiones.empty:
+        raise FrenoDePipeline(f'No hay decisiones de corte para {mes}: falta correr evaluar')
+
+    partes, resumen = [], []
+    for e in cfg['modelos']:
+        modelos = bd.leer_modelos(e, corrida=mes)
+        probabilidad = cargar_modelo(e).predecir(modelos, features)
+        partes.append(pd.DataFrame({COL_CLIENTE: features[COL_CLIENTE].to_numpy(),
+                                    'estrategia': e, COL_PROB: probabilidad}))
+        n = int(decisiones.loc[decisiones['estrategia'] == e, 'n_envios'].iloc[0])
+        p = np.percentile(probabilidad, [50, 90, 99])
+        resumen.append({'estrategia': e, 'clientes': len(probabilidad), 'envios': min(n, len(probabilidad)),
+                        'prob_media': float(probabilidad.mean()), 'prob_p50': p[0],
+                        'prob_p90': p[1], 'prob_p99': p[2]})
+    predicciones = pd.concat(partes, ignore_index=True)
+    bd.escribir_mes('predicciones', mes, predicciones, corrida=mes)
+    bd.escribir_tabla('resumen_predicciones', pd.DataFrame(resumen), corrida=mes)
+
+    campeon = decisiones.loc[decisiones['campeon'].astype(bool)]
+    if len(campeon) != 1:
+        raise FrenoDePipeline(f'Las decisiones de {mes} tienen {len(campeon)} campeones: tiene que haber uno')
+    estrategia, n = campeon['estrategia'].iloc[0], int(campeon['n_envios'].iloc[0])
+    salida = armar_salida(predicciones[predicciones['estrategia'] == estrategia], n)
+    destino = ruta(cfg, 'output') / f'churn_{mes}.csv'
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    temporal = destino.with_suffix('.tmp')
+    salida.to_csv(temporal, index=False)
+    os.replace(temporal, destino)   # nunca queda un output a medio escribir
+
+    bd.marcar_etapa(mes, ETAPA)
+    print(f'Predecir {mes}: {len(salida):,} clientes · campeón {estrategia} · '
+          f'enviar = 1 a {int(salida["enviar"].sum()):,} · {destino}')
+
+
+def armar_salida(predicciones, n):
+    """Todos los clientes ordenados por probabilidad, con enviar = 1 a los top n."""
+    salida = (predicciones[[COL_CLIENTE, COL_PROB]]
+              .sort_values([COL_PROB, COL_CLIENTE], ascending=[False, True], kind='stable')
+              .reset_index(drop=True))
+    salida['enviar'] = (salida.index < n).astype(int)
+    return salida

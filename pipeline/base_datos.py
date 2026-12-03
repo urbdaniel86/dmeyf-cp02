@@ -12,6 +12,8 @@ Qué hay en estado/:
   nulos, bins para el PSI). La escribe inicializar.py.
 - registro.json: los meses ya procesados.
 - staging/<yyyymm>/: la corrida en curso (ver abajo).
+- commits/<yyyymm>.json y respaldos/<yyyymm>/: qué escribió el commit de cada mes y lo que
+  pisó, para poder deshacerlo (resetear.py --deshacer / --hasta).
 Los modelos entrenados (.txt de LightGBM) van en modelos/entrenados/<estrategia>/, uno por
 semilla (semilla_0.txt, semilla_1.txt, ...). Un reentreno durante la corrida queda en
 staging/<yyyymm>/modelos/<estrategia>/ y reemplaza a los vigentes recién en el commit.
@@ -45,6 +47,7 @@ class BaseDatos:
         self.estado = ruta(cfg, 'estado')
         self.staging = ruta(cfg, 'staging')
         self.modelos = ruta(cfg, 'modelos_entrenados')
+        self.estado_inicial = ruta(cfg, 'estado_inicial')
 
     def _raiz(self, corrida):
         return self.staging / str(corrida) if corrida else self.estado
@@ -190,31 +193,132 @@ class BaseDatos:
         shutil.rmtree(self._raiz(corrida), ignore_errors=True)
 
     def commit(self, corrida):
-        """Pasa el staging de la corrida a la base y anota el mes como procesado."""
+        """Pasa el staging de la corrida a la base y anota el mes como procesado.
+
+        Antes de tocar la base deja un registro (commits/<corrida>.json) de lo que va a
+        escribir, y un respaldo (respaldos/<corrida>/) de los archivos y modelos que va a
+        pisar: con eso deshacer_ultimo() puede volver atrás el mes.
+        """
         origen = self._raiz(corrida)
+        registro = self._planear_commit(corrida, origen)
+        for nombre in registro['modelos']:
+            # Los modelos reentrenados en la corrida reemplazan a los vigentes
+            destino = self.modelos / nombre
+            temporal = destino.with_name(destino.name + '.tmp')
+            shutil.rmtree(temporal, ignore_errors=True)
+            shutil.copytree(origen / 'modelos' / nombre, temporal)
+            _reemplazar_carpeta(temporal, destino)
+        for nombre in registro['tablas']:
+            self._agregar_a_tabla_base(nombre, pd.read_parquet(origen / 'tablas' / f'{nombre}.parquet'),
+                                       corrida)
+        for relativo in registro['archivos']:
+            destino = self.estado / relativo
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(origen / relativo, destino)
+        # Último paso: recién acá el mes cuenta como procesado
+        self.marcar_procesados([corrida])
+        self.descartar_staging(corrida)
+
+    def _planear_commit(self, corrida, origen):
+        """El registro de lo que el commit escribe, con respaldo de lo que pisa. Si un commit
+        anterior de la misma corrida se cortó, reusa su registro: la base ya puede tener
+        cosas nuevas, y respaldarlas de nuevo perdería las viejas."""
+        archivo_registro = self.estado / 'commits' / f'{corrida}.json'
+        if archivo_registro.exists():
+            return json.loads(archivo_registro.read_text(encoding='utf-8'))
+        respaldo = self.estado / 'respaldos' / str(corrida)
+        shutil.rmtree(respaldo, ignore_errors=True)
+        registro = {'modelos': [], 'tablas': [], 'archivos': [], 'pisados': []}
         for carpeta in sorted(p for p in origen.iterdir() if p.is_dir()):
             if carpeta.name in CATEGORIAS_TEMPORALES:
                 continue
             if carpeta.name == 'modelos':
-                # Los modelos reentrenados en la corrida reemplazan a los vigentes
-                for origen_modelos in sorted(p for p in carpeta.iterdir()
-                                             if p.is_dir() and not p.name.endswith('.tmp')):
-                    destino = self.modelos / origen_modelos.name
-                    temporal = destino.with_name(destino.name + '.tmp')
-                    shutil.rmtree(temporal, ignore_errors=True)
-                    shutil.copytree(origen_modelos, temporal)
-                    _reemplazar_carpeta(temporal, destino)
-                continue
-            for archivo in sorted(carpeta.glob('*.parquet')):
-                if carpeta.name == 'tablas':
-                    self._agregar_a_tabla_base(archivo.stem, pd.read_parquet(archivo), corrida)
-                else:
-                    destino = self.estado / carpeta.name / archivo.name
-                    destino.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(archivo, destino)
-        # Último paso: recién acá el mes cuenta como procesado
-        self.marcar_procesados([corrida])
-        self.descartar_staging(corrida)
+                for m in sorted(p for p in carpeta.iterdir() if p.is_dir() and not p.name.endswith('.tmp')):
+                    registro['modelos'].append(m.name)
+                    if (self.modelos / m.name).exists():
+                        shutil.copytree(self.modelos / m.name, respaldo / 'modelos' / m.name)
+            elif carpeta.name == 'tablas':
+                registro['tablas'] += [a.stem for a in sorted(carpeta.glob('*.parquet'))]
+            else:
+                for a in sorted(carpeta.glob('*.parquet')):
+                    relativo = f'{carpeta.name}/{a.name}'
+                    registro['archivos'].append(relativo)
+                    if (self.estado / relativo).exists():
+                        registro['pisados'].append(relativo)
+                        (respaldo / 'archivos' / carpeta.name).mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(self.estado / relativo, respaldo / 'archivos' / relativo)
+        _escribir_texto(archivo_registro, json.dumps(registro))
+        return registro
+
+    def deshacer_ultimo(self):
+        """Vuelve la base a como estaba antes del commit del último mes procesado, y
+        devuelve ese mes. Solo se pueden deshacer meses procesados por correr_pipeline (los
+        que tienen registro de commit): los de 2019 que cargó inicializar, no.
+
+        Si se corta en el medio, se vuelve a llamar: el mes sigue figurando procesado hasta
+        el último paso, y cada paso da lo mismo si se repite.
+        """
+        mes = self.ultimo_mes_procesado()
+        archivo_registro = self.estado / 'commits' / f'{mes}.json'
+        if mes is None or not archivo_registro.exists():
+            raise ValueError(f'{mes} no tiene registro de commit: no se puede deshacer')
+        registro = json.loads(archivo_registro.read_text(encoding='utf-8'))
+        respaldo = self.estado / 'respaldos' / str(mes)
+
+        for nombre in registro['modelos']:
+            if (respaldo / 'modelos' / nombre).exists():
+                temporal = self.modelos / f'{nombre}.tmp'
+                shutil.rmtree(temporal, ignore_errors=True)
+                shutil.copytree(respaldo / 'modelos' / nombre, temporal)
+                _reemplazar_carpeta(temporal, self.modelos / nombre)
+            else:
+                shutil.rmtree(self.modelos / nombre, ignore_errors=True)
+        for nombre in registro['tablas']:
+            previo = self._leer_tabla_base(nombre)
+            if previo is not None:
+                _escribir_parquet(self.estado / 'tablas' / f'{nombre}.parquet',
+                                  previo[previo['mes_corrida'] != mes])
+        for relativo in registro['archivos']:
+            if relativo in registro['pisados']:
+                shutil.copy2(respaldo / 'archivos' / relativo, self.estado / relativo)
+            else:
+                (self.estado / relativo).unlink(missing_ok=True)
+
+        # Último paso: recién acá el mes deja de contar como procesado
+        _escribir_texto(self.estado / 'registro.json',
+                        json.dumps([m for m in self.meses_procesados() if m != mes]))
+        archivo_registro.unlink()
+        shutil.rmtree(respaldo, ignore_errors=True)
+        return mes
+
+    # ------------------------------------------------------------------ snapshot (herramientas)
+    # estado_inicial/ tiene dos carpetas: estado/ (sin staging) y modelos/ (los entrenados)
+
+    def existe_snapshot(self):
+        return (self.estado_inicial / 'estado' / 'registro.json').exists()
+
+    def guardar_snapshot(self):
+        """Solo inicializar.py: copia el estado y los modelos entrenados a estado_inicial/."""
+        temporal = self.estado_inicial.with_name(self.estado_inicial.name + '.tmp')
+        shutil.rmtree(temporal, ignore_errors=True)
+        shutil.copytree(self.estado, temporal / 'estado', ignore=shutil.ignore_patterns('staging'))
+        shutil.copytree(self.modelos, temporal / 'modelos', ignore=shutil.ignore_patterns('.gitkeep'))
+        _reemplazar_carpeta(temporal, self.estado_inicial)
+
+    def restaurar_snapshot(self):
+        """Solo resetear.py: tira el estado y los modelos actuales (staging incluido) y los
+        reemplaza por los de estado_inicial/."""
+        if not self.existe_snapshot():
+            raise FileNotFoundError(f'No hay snapshot en {self.estado_inicial}: '
+                                    'falta correr herramientas/inicializar.py')
+        shutil.rmtree(self.estado, ignore_errors=True)
+        shutil.copytree(self.estado_inicial / 'estado', self.estado)
+        # modelos/entrenados/.gitkeep está en git: se vacía la carpeta sin borrarla
+        self.modelos.mkdir(parents=True, exist_ok=True)
+        for p in self.modelos.iterdir():
+            if p.name != '.gitkeep':
+                shutil.rmtree(p) if p.is_dir() else p.unlink()
+        shutil.copytree(self.estado_inicial / 'modelos', self.modelos, dirs_exist_ok=True)
 
     def _agregar_a_tabla_base(self, nombre, df, corrida):
         # Saca lo que un commit anterior de la misma corrida haya dejado: así repetir el

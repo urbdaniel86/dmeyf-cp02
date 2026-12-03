@@ -1,7 +1,8 @@
 """Etapa 1. VALIDAR el archivo del mes M antes de tocar nada.
 
 Chequea:
-- El mes: que no esté procesado y que sea el siguiente al último procesado.
+- El mes: que no esté procesado y que sea el siguiente al último procesado, y que las
+  filas sean de ese mes (si la mayoría trae otro foto_mes, es STOP).
 - Columnas y tipos contra los esperados (los de 2019).
 - Cantidad de clientes contra el mes anterior.
 - Variables rotas: todo NA, o constante (por ejemplo, todo cero) cuando en 2019 no lo era.
@@ -88,7 +89,7 @@ def ejecutar(archivo, bd, cfg):
     referencia = bd.leer_referencia()
     umbrales = cfg['validacion']
     hallazgos = []
-    df = _normalizar(df, mes, referencia, hallazgos)
+    df = _normalizar(df, mes, referencia, umbrales, hallazgos)
     _chequear_clientes(df, mes, bd, umbrales, hallazgos)
     _chequear_variables(df, referencia, umbrales, hallazgos)
 
@@ -123,7 +124,7 @@ def _validar_mes(archivo, bd):
     return mes
 
 
-def _normalizar(df, mes, referencia, hallazgos):
+def _normalizar(df, mes, referencia, umbrales, hallazgos):
     """Deja el mes con las columnas de 2019, en su orden, numéricas y ordenado por cliente."""
     columnas = referencia['columnas']
 
@@ -140,10 +141,17 @@ def _normalizar(df, mes, referencia, hallazgos):
                  f'{repetidos} clientes repetidos: se queda la primera fila de cada uno')
         df = df.drop_duplicates(COL_CLIENTE, keep='first')
 
-    # foto_mes: manda el nombre del archivo
-    if COL_MES in df.columns and not (df[COL_MES] == mes).all():
-        _agregar(hallazgos, 'ALERTA', 'foto_mes', COL_MES, None,
-                 f'foto_mes no coincide con el nombre del archivo: se usa {mes}')
+    # foto_mes: manda el nombre del archivo. Pero si la mayoría de las filas es de otro mes,
+    # el archivo es de otro mes: procesarlo grabaría una clase de M-2 equivocada para siempre
+    foto_mes = pd.to_numeric(df[COL_MES], errors='coerce') if COL_MES in df.columns else None
+    if foto_mes is not None and not (foto_mes == mes).all():
+        distintos = float((foto_mes != mes).mean())
+        if distintos > umbrales['foto_mes_distinto_max']:
+            otros = ', '.join(str(m) for m in foto_mes[foto_mes != mes].value_counts().index[:3])
+            raise FrenoDePipeline(f'El {distintos:.0%} de las filas de {mes}.csv tiene otro foto_mes '
+                                  f'({otros}): parece un archivo de otro mes')
+        _agregar(hallazgos, 'ALERTA', 'foto_mes', COL_MES, round(distintos, 4),
+                 f'{distintos:.1%} de las filas con foto_mes distinto al del archivo: se usa {mes}')
 
     # Columnas de más y de menos
     if COL_CLASE in df.columns:

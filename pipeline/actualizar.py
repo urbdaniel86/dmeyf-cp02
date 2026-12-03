@@ -7,13 +7,14 @@
    - BAJA+2: estaba en M-1 y no está en M
    - BAJA+1: no estaba en M-1 ni está en M
    - CONTINUA: está en M
-   Nunca se reescribe: si la clase de M-2 ya está en la base, no se recalcula.
+   Nunca se reescribe: si la clase de M-2 ya está en la base, no se recalcula y queda un
+   aviso en la tabla avisos.
 4. Deja M (crudo y con features) y la clase de M-2 en staging.
 """
 import numpy as np
 
-from herramientas.funciones_comunes import (COL_CLIENTE, COL_MES, calcular_clase,
-                                            sumar_meses)
+from herramientas.funciones_comunes import (COL_CLIENTE, COL_MES, agregar_avisos,
+                                            calcular_clase, sumar_meses)
 from pipeline import features
 
 ETAPA = 'actualizar'
@@ -37,6 +38,7 @@ def ejecutar(mes, bd, cfg):
     clases = bd.leer_tabla('clases')
     if clases is not None and (clases[COL_MES] == m2).any():
         detalle_clase = f'la clase de {m2} ya estaba, no se recalcula'
+        agregar_avisos(bd, mes, ETAPA, [detalle_clase])
     elif bd.existe_mes('crudo', m2) and bd.existe_mes('crudo', m1):
         clase = calcular_clase(bd.leer_mes('crudo', m2, columnas=[COL_CLIENTE])[COL_CLIENTE],
                                bd.leer_mes('crudo', m1, columnas=[COL_CLIENTE])[COL_CLIENTE],
