@@ -17,7 +17,7 @@ copia del config.yaml de la corrida en la tabla configs.
 """
 import argparse
 import importlib
-import shutil
+import os
 import sys
 import time
 
@@ -45,7 +45,7 @@ def buscar_archivo(cfg):
 def mover_a_procesados(archivo, cfg):
     destino = ruta(cfg, 'procesados') / archivo.name
     destino.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(archivo, destino)
+    os.replace(archivo, destino)   # si el mes se deshizo y se vuelve a correr, pisa el anterior
     return destino
 
 
