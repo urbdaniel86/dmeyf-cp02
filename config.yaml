@@ -12,6 +12,8 @@ rutas:
   dataset_completo: datos/competencia_02_crudo.csv.gz
   inputs_prueba: datos/inputs_prueba
 
+url_dataset: https://storage.googleapis.com/open-courses/dmeyf2026-9c6f/competencia_02_crudo.csv.gz
+
 meses:
   desarrollo: [201901, 201912]   # único período permitido para definir estrategias
   ensayo: [202001, 202006]

@@ -5,7 +5,9 @@ una sola versión, y si tiene un error se arregla en un solo lugar.
 
     from herramientas.funciones_comunes import sumar_meses
 """
+import os
 import re
+import urllib.request
 from pathlib import Path
 
 import pandas as pd
@@ -43,6 +45,20 @@ def sumar_meses(yyyymm, k):
     """
     total = (yyyymm // 100) * 12 + yyyymm % 100 - 1 + k
     return (total // 12) * 100 + total % 12 + 1
+
+
+def asegurar_dataset(cfg):
+    """Ruta del dataset completo (rutas.dataset_completo). Si no está, lo descarga de
+    cfg['url_dataset'] (~700 MB). Si ya está, no lo vuelve a bajar."""
+    destino = ruta(cfg, 'dataset_completo')
+    if destino.exists():
+        return destino
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    temporal = destino.with_name(destino.name + '.tmp')
+    print(f'Descargando el dataset en {destino} (~700 MB)...')
+    urllib.request.urlretrieve(cfg['url_dataset'], temporal)
+    os.replace(temporal, destino)   # recién completo pasa a tener el nombre definitivo
+    return destino
 
 
 def mes_de_archivo(archivo):
