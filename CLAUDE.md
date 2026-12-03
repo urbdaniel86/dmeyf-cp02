@@ -55,9 +55,10 @@ Estas reglas sostienen todo el diseño. No las cambies sin que el grupo lo decid
 6. **El corte es una cantidad de envíos (top N)**, no un umbral de probabilidad: sobrevive al
    reentrenamiento.
 7. **Validación en tres niveles.** Stop (mes duplicado o fuera de orden, archivo ilegible,
-   falta `numero_de_cliente`): frena sin tocar nada. Alerta (variable rota, columna
-   faltante, tipo incorrecto): pone NA, lo registra y sigue. Info: solo registra. Una
-   variable rota nunca justifica perder el mes.
+   falta `numero_de_cliente`, o la mayoría de las filas trae otro `foto_mes`, porque es el
+   archivo de otro mes; umbral en `config.yaml`): frena sin tocar nada. Alerta (variable
+   rota, columna faltante, tipo incorrecto): pone NA, lo registra y sigue. Info: solo
+   registra. Una variable rota nunca justifica perder el mes.
 8. **Un archivo por modelo en `modelos/`** (`modelo_a.py`, `modelo_b.py`, …), todos con la
    misma forma: `REENTRENABLE`, `meses_entrenamiento`, `entrenar`, `predecir`. Son
    autocontenidos a propósito (repiten código): un modelo nuevo es una copia de
