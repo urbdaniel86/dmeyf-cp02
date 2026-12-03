@@ -73,29 +73,32 @@ python herramientas/inicializar.py
 - **Si se corta:** se vuelve a correr. Lo terminado se saltea (cada estrategia tiene una
   huella de su `.py` y de `features.py`); la estrategia que quedó a medias se rehace entera.
 
-**Paso 2b. Archivos de ensayo** (solo para probar antes de la clase; una vez)
+**Paso 3. Armar los archivos de 202001 a 202006** (una vez)
 
 ```bash
 python herramientas/preparar_inputs.py
 ```
 
-Deja `202001.csv` a `202006.csv` en `datos/inputs_prueba/`. En el paso 3, `<ruta>` es esa
-carpeta. En clase no hace falta: los archivos los trae la cátedra. Para probar la
-validación con archivos rotos, ver "Archivos de prueba", abajo.
+Deja `202001.csv` a `202006.csv` en `datos/inputs_prueba/`. Hay que procesarlos todos, en
+orden, antes de la clase: la cátedra trae 202007 a 202009 y el pipeline espera que el
+último mes procesado sea 202006. Para probar la validación con archivos rotos, ver
+"Archivos de prueba", abajo.
 
-**Paso 3. Correr un mes** (se repite por cada mes, en orden)
+**Paso 4. Correr un mes** (se repite por cada mes, en orden)
 
 ```bash
-cp <ruta>/<yyyymm>.csv input/
+cp datos/inputs_prueba/<yyyymm>.csv input/
 python correr_pipeline.py
 ```
+
+En clase, en lugar de `datos/inputs_prueba` va la carpeta donde dejes los archivos de la cátedra.
 
 - `output/`: en fase 1, `churn_<yyyymm>_A.csv` y `churn_<yyyymm>_B.csv`; en fase 2,
   `churn_<yyyymm>.csv`.
 - `reportes/reporte.html`: el reporte acumulativo (se abre en el navegador).
 - Al terminar, el csv del mes pasa a `input/procesados/`.
 
-**Paso 4. Volver a empezar** (sin repetir inicializar)
+**Paso 5. Volver a empezar** (sin repetir inicializar)
 
 ```bash
 python herramientas/resetear.py                    # vuelve al final de inicializar
