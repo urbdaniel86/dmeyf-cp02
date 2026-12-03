@@ -157,6 +157,9 @@ Registra los segundos de cada etapa en la tabla `tiempos` y una copia del config
 
 - Formato del reporte (dashboard en HTML o Excel).
 - Umbrales de validación (salen del análisis de 2019).
+- Calibrar el margen del campeón (`campeon.margen`, hoy 4% provisorio) con datos de 2019:
+  tiene que ser mayor que lo que oscila la diferencia de ganancia entre A y B de un mes a
+  otro (4% de ~290 M son ~11 BAJA+2). Lo mismo para `alertas.caida_ambas`.
 - Medir en la VM, con 8 hilos, cuánto tarda el reentreno de B (tiene que entrar en los 15
   minutos) y cuánto tarda `inicializar.py`.
 
