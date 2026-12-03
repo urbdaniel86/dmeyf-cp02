@@ -30,8 +30,15 @@ validacion:              # provisorios: a ajustar con el EDA de 2019
   psi_info: 0.10               # drift: INFO desde acá
   psi_alerta: 0.25             # drift: ALERTA desde acá (solo se registra, no se neutraliza)
 
+campeon:                 # fase 2: R1 + margen
+  margen: 0.04           # a definir: la retadora pasa si supera al campeón por más de esta fracción
+
 corte:
-  inicial_envios: 11000  # a definir: se usa hasta tener la primera curva de test
+  ventana_vecinos: 500   # N = máximo del promedio de la curva de ganancia en ±ventana envíos
+
+alertas:
+  caida_ambas: 0.10      # a definir: alerta si las dos estrategias quedan más de esta fracción abajo...
+  caida_meses: 3         # ...de su promedio en las últimas curvas (cuántas)
 
 # Modelos activos. Cada clave es un archivo en modelos/ (A -> modelo_a.py). La receta
 # (ventana, pesos, hiperparámetros) vive en el .py; sacar una entrada lo desactiva.
