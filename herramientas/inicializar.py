@@ -43,4 +43,221 @@ puede mezclar con meses que ya procesó correr_pipeline.
    bd.reemplazar_en_tabla, sin duplicar ni tocar las de las otras.
 6. Marca 201901-201912 como procesados y guarda todo como snapshot en estado_inicial/
    (bd.guardar_snapshot), incluidos los modelos entrenados.
+
+    python herramientas/inicializar.py
 """
+import hashlib
+import sys
+import time
+from pathlib import Path
+
+import duckdb
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from herramientas.funciones_comunes import (COL_CLASE, COL_CLIENTE, COL_MES, COL_PROB, RAIZ,
+                                            armar_entrenamiento, asegurar_dataset, calcular_clase,
+                                            cargar_config, cargar_modelo, medir_predicciones,
+                                            sumar_meses)
+from pipeline import features
+from pipeline.base_datos import BaseDatos
+from pipeline.validar import construir_referencia
+
+
+def main():
+    cfg = cargar_config()
+    bd = BaseDatos(cfg)
+    desde, hasta = cfg['meses']['desarrollo']
+    meses = [desde]
+    while meses[-1] < hasta:
+        meses.append(sumar_meses(meses[-1], 1))
+
+    # Antes de empezar: no se mezcla con meses que ya procesó correr_pipeline
+    posteriores = [m for m in bd.meses_procesados() if m > hasta]
+    if posteriores:
+        sys.exit(f'Ya hay meses procesados después de {hasta} ({posteriores[0]} a {posteriores[-1]}): '
+                 'corré primero herramientas/resetear.py')
+
+    # 0-2. Dataset, crudo, referencia y clase de 2019 (si ya están, se saltean)
+    cargado = False
+    if not _datos_listos(bd, meses):
+        cargar_2019(bd, cfg, meses)
+        cargado = True
+
+    # 3. Features: se rehacen si se recargó el crudo, si faltan o si cambió features.py.
+    # Si se rehacen, se rehacen también todos los calentamientos
+    huella_features = huella(RAIZ / 'pipeline' / 'features.py')
+    previas = bd.leer_tabla('calentamientos')
+    if previas is not None:
+        previas = previas[previas['estrategia'].isin(list(cfg['modelos']))]
+    rehacer_features = (cargado
+                        or not all(bd.existe_mes('features', m) for m in meses)
+                        or (previas is not None and (previas['huella_features'] != huella_features).any()))
+    if rehacer_features:
+        calcular_features(bd, meses)
+
+    # 4-5. Calentamiento de cada estrategia activa
+    for e in cfg['modelos']:
+        huella_modelo = huella(RAIZ / 'modelos' / f'modelo_{e.lower()}.py')
+        if not rehacer_features and _calentada(previas, e, huella_modelo, huella_features):
+            print(f'{e}: no cambió desde su último calentamiento, se saltea')
+            continue
+        calentar(e, bd, cfg, hasta)
+        # La huella va al final: si se corta en el medio, la próxima vez se rehace entera
+        bd.reemplazar_en_tabla('calentamientos',
+                               pd.DataFrame([{'estrategia': e, 'huella_modelo': huella_modelo,
+                                              'huella_features': huella_features}]),
+                               'estrategia', e)
+
+    # 6. 2019 queda procesado y se guarda el snapshot
+    bd.marcar_procesados(meses)
+    bd.guardar_snapshot()
+    print(f'Estado inicial listo: {desde} a {hasta} procesados · snapshot en estado_inicial/')
+
+
+# ------------------------------------------------------------------ pasos 0 a 3
+
+def _datos_listos(bd, meses):
+    """True si el crudo, la referencia y la clase de 2019 ya están en la base."""
+    clases = bd.leer_tabla('clases')
+    try:
+        bd.leer_referencia()
+    except FileNotFoundError:
+        return False
+    return (all(bd.existe_mes('crudo', m) for m in meses) and clases is not None
+            and set(meses[:-2]) <= set(clases[COL_MES].unique()))
+
+
+def cargar_2019(bd, cfg, meses):
+    """Pasos 0 a 2: dataset, crudo de cada mes, referencia de 2019 y clase.
+
+    Para la referencia hace falta todo 2019 junto en memoria (~2,5 GB, con picos de ~5 GB).
+    """
+    dataset = asegurar_dataset(cfg)
+    print(f'Cargando {meses[0]} a {meses[-1]} de {dataset.name}...')
+    con = duckdb.connect()
+    # sample_size=-1: infiere los tipos mirando todo el archivo, no solo el principio
+    con.execute(f"""CREATE TABLE desarrollo AS SELECT * FROM read_csv('{dataset.as_posix()}', sample_size=-1)
+                    WHERE {COL_MES} BETWEEN {meses[0]} AND {meses[-1]}""")
+    partes, clientes = [], {}
+    for m in meses:
+        # ORDER BY: duckdb no garantiza el orden, y LightGBM depende de él
+        crudo = formatear(con.execute(f'SELECT * FROM desarrollo WHERE {COL_MES} = {m} '
+                                      f'ORDER BY {COL_CLIENTE}').df(), m)
+        bd.escribir_mes('crudo', m, crudo)
+        partes.append(crudo)
+        clientes[m] = crudo[COL_CLIENTE]
+        print(f'  crudo {m}: {len(crudo):,} clientes')
+    con.close()
+
+    bd.guardar_referencia(construir_referencia(pd.concat(partes, ignore_index=True),
+                                               cfg['validacion']['psi_bins']))
+    del partes
+
+    # Clase de cada mes con dos meses posteriores (201901 a 201910)
+    for m in meses[:-2]:
+        clase = calcular_clase(clientes[m], clientes[sumar_meses(m, 1)], clientes[sumar_meses(m, 2)])
+        bd.reemplazar_en_tabla('clases', clase.assign(**{COL_MES: m}), COL_MES, m)
+        cuenta = clase[COL_CLASE].value_counts()
+        print(f'  clase {m}: {cuenta.get("BAJA+2", 0):,} BAJA+2, {cuenta.get("BAJA+1", 0):,} BAJA+1')
+
+
+def formatear(df, mes):
+    """El mes con el formato que validar.py les da a los de 2020: numero_de_cliente entero,
+    foto_mes, las variables en float64 en el orden del dataset, ordenado por cliente. Si
+    viniera la clase, se descarta.
+
+    Se parece a validar._normalizar pero no es igual (validar además registra alertas y
+    completa columnas faltantes), por eso no está en funciones_comunes. Si cambia el
+    formato en uno, hay que cambiarlo en el otro.
+    """
+    variables = [c for c in df.columns if c not in (COL_CLIENTE, COL_MES, COL_CLASE)]
+    salida = {COL_CLIENTE: df[COL_CLIENTE].astype('int64'), COL_MES: mes}
+    salida.update({c: pd.to_numeric(df[c], errors='coerce').astype('float64') for c in variables})
+    return (pd.DataFrame(salida, index=df.index)
+            .sort_values(COL_CLIENTE, kind='stable').reset_index(drop=True))
+
+
+def calcular_features(bd, meses):
+    """Paso 3: las features de cada mes, con la misma función que usa actualizar.py."""
+    for m in meses:
+        anteriores = {k: (bd.leer_mes('crudo', sumar_meses(m, -k))
+                          if bd.existe_mes('crudo', sumar_meses(m, -k)) else None)
+                      for k in features.ORDENES}
+        bd.escribir_mes('features', m, features.calcular(bd.leer_mes('crudo', m), anteriores))
+        print(f'  features {m}')
+
+
+# ------------------------------------------------------------------ paso 4: calentamiento
+
+def calentar(e, bd, cfg, hasta):
+    """Tests de sep y oct, predicciones de nov y dic con el corte de su test. Los modelos
+    de dic quedan vigentes para 2020."""
+    print(f'Calentamiento de {e}:')
+    modelo = cargar_modelo(e)
+    clases = bd.leer_tabla('clases')
+    metricas, decisiones = [], []
+    for pred in (sumar_meses(hasta, -1), hasta):    # nov-19 y dic-19
+        test = sumar_meses(pred, -2)                # sep-19 y oct-19
+
+        # Test: entrena hasta dos meses antes y compara con la clase real
+        modelos = _entrenar(modelo, bd, sumar_meses(test, -2), e)
+        clase = clases.loc[clases[COL_MES] == test, [COL_CLIENTE, COL_CLASE]]
+        m = medir_predicciones(_predecir(modelo, modelos, bd, test).merge(clase, on=COL_CLIENTE),
+                               cfg)
+        metricas.append({'mes': test, 'estrategia': e, **m})
+        print(f'  test {test}: ganancia {m["ganancia_n"] / 1e6:,.1f} M · AUC {m["auc"]:.4f} · '
+              f'N {m["n"]:,}')
+
+        # Predicción: reentrena hasta dos meses antes y corta con el N del test
+        modelos = _entrenar(modelo, bd, test, e)
+        _guardar_predicciones(bd, pred, e, _predecir(modelo, modelos, bd, pred))
+        decisiones.append({'mes': pred, 'estrategia': e, 'n_envios': m['n'], 'campeon': False,
+                           'origen': f'test de {test}'})
+
+    bd.guardar_modelos(e, modelos)   # los de dic-19: los vigentes de 2020
+    bd.reemplazar_en_tabla('metricas', pd.DataFrame(metricas), 'estrategia', e)
+    bd.reemplazar_en_tabla('decisiones', pd.DataFrame(decisiones), 'estrategia', e)
+
+
+def _entrenar(modelo, bd, ultimo_con_clase, e):
+    meses = modelo.meses_entrenamiento(ultimo_con_clase)
+    inicio = time.perf_counter()
+    modelos = modelo.entrenar(armar_entrenamiento(bd, meses))
+    print(f'  {e} entrenado con {meses[0]}-{meses[-1]} en {(time.perf_counter() - inicio) / 60:.1f} min')
+    return modelos
+
+
+def _predecir(modelo, modelos, bd, mes):
+    f = bd.leer_mes('features', mes)
+    return pd.DataFrame({COL_CLIENTE: f[COL_CLIENTE].to_numpy(), COL_PROB: modelo.predecir(modelos, f)})
+
+
+def _guardar_predicciones(bd, mes, e, p):
+    """Reemplaza las predicciones de la estrategia en predicciones/<mes>.parquet, sin tocar
+    las de las otras (mismo formato que predecir.py)."""
+    p = p.assign(estrategia=e)[[COL_CLIENTE, 'estrategia', COL_PROB]]
+    if bd.existe_mes('predicciones', mes):
+        previas = bd.leer_mes('predicciones', mes)
+        p = pd.concat([previas[previas['estrategia'] != e], p], ignore_index=True)
+    bd.escribir_mes('predicciones', mes, p)
+
+
+# ------------------------------------------------------------------ paso 5: huella
+
+def huella(archivo):
+    """Cambia si cambia el contenido del archivo. Ignora los saltos de línea de Windows,
+    para que dé lo mismo en la VM."""
+    return hashlib.sha256(Path(archivo).read_bytes().replace(b'\r\n', b'\n')).hexdigest()[:16]
+
+
+def _calentada(previas, e, huella_modelo, huella_features):
+    if previas is None:
+        return False
+    fila = previas[previas['estrategia'] == e]
+    return (len(fila) > 0 and fila['huella_modelo'].iloc[-1] == huella_modelo
+            and fila['huella_features'].iloc[-1] == huella_features)
+
+
+if __name__ == '__main__':
+    main()

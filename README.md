@@ -53,6 +53,12 @@ con 2019 y lo guarda como snapshot.
 python herramientas/inicializar.py
 ```
 
+- **Tiempo:** A tarda ~3 h 20 min (4 entrenamientos de ~50 min con 16 hilos) y B ~15 min.
+  Para un ensayo rápido, se saca A de `modelos:` en `config.yaml` y se calienta solo B.
+- **Memoria:** necesita todo 2019 junto para armar la referencia (~2,5 GB, con picos de ~5 GB).
+- **Si se corta:** se vuelve a correr. Lo terminado se saltea (cada estrategia tiene una
+  huella de su `.py` y de `features.py`); la estrategia que quedó a medias se rehace entera.
+
 Genera los archivos de ensayo 202001 a 202006 en `datos/inputs_prueba/`:
 
 ```bash
