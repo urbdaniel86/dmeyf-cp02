@@ -1,4 +1,4 @@
-# dmeyf-cp02 · Pipeline productivo de churn
+# dmeyf-cp02 · Pipeline Productivo de Churn
 
 Segunda competencia de DMEyF 2026 (comisión de los lunes). En lugar de un submit,
 construimos un pipeline que procesa los datos **mes a mes**, como si el modelo
