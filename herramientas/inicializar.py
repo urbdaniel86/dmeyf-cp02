@@ -101,7 +101,7 @@ def main():
     for e in cfg['modelos']:
         huella_modelo = huella(RAIZ / 'modelos' / f'modelo_{e.lower()}.py')
         if not rehacer_features and _calentada(previas, e, huella_modelo, huella_features):
-            print(f'{e}: no cambió desde su último calentamiento, se saltea')
+            print(f'\n{e}: no cambió desde su último calentamiento, se saltea')
             continue
         calentar(e, bd, cfg, hasta)
         # La huella va al final: si se corta en el medio, la próxima vez se rehace entera
@@ -113,7 +113,7 @@ def main():
     # 6. 2019 queda procesado y se guarda el snapshot
     bd.marcar_procesados(meses)
     bd.guardar_snapshot()
-    print(f'Estado inicial listo: {desde} a {hasta} procesados · snapshot en estado_inicial/')
+    print(f'\nEstado inicial listo: {desde} a {hasta} procesados · snapshot en estado_inicial/')
 
 
 # ------------------------------------------------------------------ pasos 0 a 3
@@ -135,7 +135,7 @@ def cargar_2019(bd, cfg, meses):
     Para la referencia hace falta todo 2019 junto en memoria (~2,5 GB, con picos de ~5 GB).
     """
     dataset = asegurar_dataset(cfg)
-    print(f'Cargando {meses[0]} a {meses[-1]} de {dataset.name}...')
+    print(f'\nCargando {meses[0]} a {meses[-1]} de {dataset.name}...')
     con = duckdb.connect()
     con.execute(f"""CREATE TABLE desarrollo AS SELECT * FROM read_parquet('{dataset.as_posix()}')
                     WHERE {COL_MES} BETWEEN {meses[0]} AND {meses[-1]}""")
@@ -180,12 +180,13 @@ def formatear(df, mes):
 
 def calcular_features(bd, meses):
     """Paso 3: las features de cada mes, con la misma función que usa actualizar.py."""
+    print('\nFeatures:', flush=True)
     for m in meses:
         anteriores = {k: (bd.leer_mes('crudo', sumar_meses(m, -k))
                           if bd.existe_mes('crudo', sumar_meses(m, -k)) else None)
                       for k in features.ORDENES}
         bd.escribir_mes('features', m, features.calcular(bd.leer_mes('crudo', m), anteriores))
-        print(f'  features {m}')
+        print(f'  {m}', flush=True)
 
 
 # ------------------------------------------------------------------ paso 4: calentamiento
@@ -193,39 +194,47 @@ def calcular_features(bd, meses):
 def calentar(e, bd, cfg, hasta):
     """Tests de sep y oct, predicciones de nov y dic con el corte de su test. Los modelos
     de dic quedan vigentes para 2020."""
-    print(f'Calentamiento de {e}:')
+    print(f'\nCalentamiento de {e}:', flush=True)
     modelo = cargar_modelo(e)
     clases = bd.leer_tabla('clases')
-    metricas, decisiones = [], []
-    for pred in (sumar_meses(hasta, -1), hasta):    # nov-19 y dic-19
-        test = sumar_meses(pred, -2)                # sep-19 y oct-19
+    preds = [sumar_meses(hasta, -1), hasta]          # nov-19 y dic-19
+    tests = [sumar_meses(p, -2) for p in preds]      # sep-19 y oct-19
 
-        # Test: entrena hasta dos meses antes y compara con la clase real
-        modelos = _entrenar(modelo, bd, sumar_meses(test, -2), e)
+    # Tests: entrena hasta dos meses antes y compara con la clase real
+    metricas = []
+    for test in tests:
+        modelos, minutos = _entrenar(modelo, bd, sumar_meses(test, -2), f'test {test}')
         clase = clases.loc[clases[COL_MES] == test, [COL_CLIENTE, COL_CLASE]]
         m = medir_predicciones(_predecir(modelo, modelos, bd, test).merge(clase, on=COL_CLIENTE),
                                cfg)
         metricas.append({'mes': test, 'estrategia': e, **m})
-        print(f'  test {test}: ganancia {m["ganancia_n"] / 1e6:,.1f} M · AUC {m["auc"]:.4f} · '
-              f'N {m["n"]:,}')
+        print(f'    {minutos:.1f} min · ganancia {m["ganancia_n"] / 1e6:,.1f} M · '
+              f'AUC {m["auc"]:.4f} · N {m["n"]:,}', flush=True)
 
-        # Predicción: reentrena hasta dos meses antes y corta con el N del test
-        modelos = _entrenar(modelo, bd, test, e)
-        _guardar_predicciones(bd, pred, e, _predecir(modelo, modelos, bd, pred))
+    # Predicciones: reentrena hasta dos meses antes y corta con el N de su test
+    decisiones = []
+    for pred, test, m in zip(preds, tests, metricas):
+        modelos, minutos = _entrenar(modelo, bd, test, f'predicción {pred}')
+        p = _predecir(modelo, modelos, bd, pred)
+        _guardar_predicciones(bd, pred, e, p)
         decisiones.append({'mes': pred, 'estrategia': e, 'n_envios': m['n'], 'campeon': False,
                            'origen': f'test de {test}'})
+        print(f'    {minutos:.1f} min · {len(p):,} clientes · envía {m["n"]:,} '
+              f'(corte del test {test})', flush=True)
 
     bd.guardar_modelos(e, modelos)   # los de dic-19: los vigentes de 2020
     bd.reemplazar_en_tabla('metricas', pd.DataFrame(metricas), 'estrategia', e)
     bd.reemplazar_en_tabla('decisiones', pd.DataFrame(decisiones), 'estrategia', e)
 
 
-def _entrenar(modelo, bd, ultimo_con_clase, e):
+def _entrenar(modelo, bd, ultimo_con_clase, para):
+    """Entrena con los meses que terminan en ultimo_con_clase. Avisa antes de empezar (A
+    tarda mucho) y devuelve los modelos y los minutos que tardó."""
     meses = modelo.meses_entrenamiento(ultimo_con_clase)
+    print(f'  {para} · entrenando con {meses[0]}-{meses[-1]}...', flush=True)
     inicio = time.perf_counter()
     modelos = modelo.entrenar(armar_entrenamiento(bd, meses))
-    print(f'  {e} entrenado con {meses[0]}-{meses[-1]} en {(time.perf_counter() - inicio) / 60:.1f} min')
-    return modelos
+    return modelos, (time.perf_counter() - inicio) / 60
 
 
 def _predecir(modelo, modelos, bd, mes):
