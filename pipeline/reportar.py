@@ -6,9 +6,9 @@ nada). Tres bloques:
 - Modelos (con clase, de M-2): AUC y ganancia por modelo, corte elegido y vecinos, campeón.
 - Operación: tiempo por etapa, reentrenamientos.
 
-Primera versión: un HTML simple (reportes/reporte.html) con tablas. El bloque Modelos
-muestra la tabla metricas tal como la deja evaluar.py; el formato definitivo del dashboard
-lo decide el grupo.
+Primera versión: un HTML simple (reportes/reporte.html) con tablas: avisos del mes,
+métricas de cada curva, campeón y envíos, datos, tiempos y reentrenamientos. El formato
+definitivo del dashboard lo decide el grupo.
 """
 import html
 
@@ -20,9 +20,14 @@ ETAPA = 'reportar'
 
 
 def ejecutar(mes, bd, cfg):
-    bloques = [('Datos (sin clase, de cada mes)', _bloque_datos(bd.leer_tabla('validacion', corrida=mes))),
-               ('Modelos (con clase, de M-2)', _bloque_modelos(bd.leer_tabla('metricas', corrida=mes))),
-               ('Operación (segundos por etapa)', _bloque_operacion(bd.leer_tabla('tiempos', corrida=mes)))]
+    def tabla(nombre):
+        return bd.leer_tabla(nombre, corrida=mes)
+    bloques = [('Avisos de este mes', _bloque_avisos(tabla('avisos'), mes)),
+               ('Modelos: métricas de cada curva (mes con clase)', _bloque_modelos(tabla('metricas'))),
+               ('Decisiones: campeón y envíos de cada mes', _bloque_decisiones(tabla('decisiones'))),
+               ('Datos (sin clase, de cada mes)', _bloque_datos(tabla('validacion'))),
+               ('Operación (segundos por etapa)', _bloque_operacion(tabla('tiempos'))),
+               ('Reentrenamientos', _bloque_reentrenos(tabla('reentrenos')))]
     cuerpo = '\n'.join(f'<h2>{titulo}</h2>\n{contenido}' for titulo, contenido in bloques)
     destino = ruta(cfg, 'reportes') / 'reporte.html'
     destino.parent.mkdir(parents=True, exist_ok=True)
@@ -52,10 +57,42 @@ def _bloque_datos(validacion):
     return _tabla(pd.DataFrame(filas))
 
 
+def _bloque_avisos(avisos, mes):
+    if avisos is None or not (avisos['mes_corrida'] == mes).any():
+        return '<p>Sin avisos.</p>'
+    items = ''.join(f'<li>{html.escape(a.etapa)}: {html.escape(a.detalle)}</li>'
+                    for a in avisos[avisos['mes_corrida'] == mes].itertuples())
+    return f'<ul>{items}</ul>'
+
+
 def _bloque_modelos(metricas):
+    """Una fila por mes de curva: ganancia en su N (M de pesos), AUC y N de cada estrategia."""
     if metricas is None or metricas.empty:
         return '<p>Todavía no hay métricas de modelos (llegan con evaluar.py).</p>'
-    return _tabla(metricas)
+    m = metricas.drop_duplicates(['mes', 'estrategia'], keep='last').assign(
+        ganancia=lambda d: d['ganancia_n'] / 1e6, usada=lambda d: d['ganancia_usada'] / 1e6)
+    tabla = m.pivot_table(index='mes', columns='estrategia', values=['ganancia', 'usada', 'auc', 'n'],
+                          aggfunc='last')
+    tabla.columns = [f'{valor} {e}' for valor, e in tabla.columns]
+    nota = ('<p>ganancia: en el N de la curva (millones; la que compara el campeón) · usada: con '
+            'el N con que de verdad se mandó ese mes · n: corte por vecinos.</p>')
+    return nota + _tabla(tabla.reset_index())
+
+
+def _bloque_decisiones(decisiones):
+    if decisiones is None or decisiones.empty:
+        return '<p>Todavía no hay decisiones.</p>'
+    d = decisiones.drop_duplicates(['mes', 'estrategia'], keep='last')
+    envios = d.pivot_table(index='mes', columns='estrategia', values='n_envios', aggfunc='last')
+    envios.columns = [f'envíos {e}' for e in envios.columns]
+    campeon = d[d['campeon'].fillna(False).astype(bool)].set_index('mes')['estrategia'].rename('campeón')
+    return _tabla(envios.join(campeon).reset_index())
+
+
+def _bloque_reentrenos(reentrenos):
+    if reentrenos is None or reentrenos.empty:
+        return '<p>Todavía no hubo reentrenamientos.</p>'
+    return _tabla(reentrenos.rename(columns={'mes_corrida': 'corrida'}))
 
 
 def _bloque_operacion(tiempos):
