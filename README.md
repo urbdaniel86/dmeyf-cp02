@@ -70,6 +70,17 @@ Para volver al estado inicial y empezar a probar de nuevo:
 python herramientas/resetear.py
 ```
 
+O para deshacer meses sin volver al principio (por ejemplo, volver a junio después de
+correr julio a septiembre en clase):
+
+```bash
+python herramientas/resetear.py --deshacer        # deshace el último mes procesado
+python herramientas/resetear.py --hasta 202006    # deshace hasta que el último sea 202006
+```
+
+Solo se deshacen meses de 2020 en adelante. Los csv deshechos quedan en `input/procesados/`;
+con `--devolver`, el del próximo mes a correr vuelve a `input/`.
+
 ### Si una corrida se cae
 
 Cada corrida escribe primero en `estado/staging/<yyyymm>/`, y cada etapa terminada deja
