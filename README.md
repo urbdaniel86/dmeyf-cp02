@@ -4,7 +4,8 @@ Segunda competencia de DMEyF 2026 (comisión de los lunes). En lugar de un submi
 construimos un pipeline que procesa los datos **mes a mes**, como si el modelo
 estuviera en producción, y genera:
 
-- `output/churn_<yyyymm>.csv`: los clientes a los que marketing tiene que enviar el estímulo.
+- `output/churn_<yyyymm>.csv`: los clientes a los que marketing tiene que enviar el estímulo
+  (fase 2; en fase 1, un `churn_<yyyymm>_<estrategia>.csv` por estrategia).
 - `reportes/`: un reporte acumulativo que muestra cómo evolucionan los modelos.
 
 ## Reglas de la consigna
@@ -22,7 +23,7 @@ input/M.csv
  1. VALIDAR            mes esperado · columnas y tipos · variables rotas
  2. ACTUALIZAR         neutralizar variables rotas · features de M · clase definitiva de M-2
  3. EVALUAR Y DECIDIR  métricas de M-2 por modelo · campeón · reentrenar o no · corte
- 4. PREDECIR           todos los modelos sobre M · output/churn_M.csv con el campeón
+ 4. PREDECIR           todos los modelos sobre M · output: el del campeón (fase 2) o uno por estrategia (fase 1)
  5. REPORTAR           reporte acumulativo a partir de la base de métricas
 ```
 
@@ -78,9 +79,9 @@ python herramientas/resetear.py --deshacer        # deshace el último mes proce
 python herramientas/resetear.py --hasta 202006    # deshace hasta que el último sea 202006
 ```
 
-Solo se deshacen meses de 2020 en adelante. Deshacer un mes borra su output y su csv de
-`input/procesados/` (deja de estar procesado): para volver a correrlo hay que copiar el csv
-original a `input/`.
+Solo se deshacen meses de 2020 en adelante. Deshacer un mes borra su output (deja de estar
+procesado). Su csv queda en `input/procesados/`: para volver a correrlo, se copia de ahí a
+`input/`.
 
 ### Si una corrida se cae
 
