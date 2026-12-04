@@ -51,8 +51,9 @@ def ejecutar(mes, bd, cfg):
         detalle_clase = f'sin crudo de {m2} o {m1}: no se puede calcular la clase de {m2}'
 
     bd.marcar_etapa(mes, ETAPA)
-    print(f'Actualizar {mes}: {len(a_neutralizar)} variables neutralizadas · '
-          f'features de {len(crudo):,} clientes · {detalle_clase}')
+    print(f'    {len(a_neutralizar)} variables neutralizadas · features de {len(crudo):,} clientes',
+          flush=True)
+    print(f'    {detalle_clase}', flush=True)
 
 
 def _crudo_si_existe(bd, mes):

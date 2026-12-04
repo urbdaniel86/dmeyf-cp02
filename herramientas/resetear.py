@@ -1,7 +1,7 @@
 """Vuelve al estado inicial para empezar a probar de nuevo. Tarda segundos.
 
-Borra estado/, output/, reportes/, modelos/entrenados/ y los csv de input/procesados/, y
-copia el snapshot de estado_inicial/ (que incluye los modelos entrenados iniciales).
+Borra estado/, output/, reportes/ y modelos/entrenados/, y copia el snapshot de
+estado_inicial/ (que incluye los modelos entrenados iniciales).
 No reentrena nada: para eso está herramientas/inicializar.py.
 
     python herramientas/resetear.py              # pregunta antes de borrar
@@ -13,11 +13,12 @@ También puede deshacer meses en lugar de volver al principio (un "undo"):
     python herramientas/resetear.py --hasta 202006    # deshace hasta que el último sea 202006
 
 Solo se deshacen meses de 2020 en adelante (los que procesó correr_pipeline). Por cada mes
-deshecho se borran su output/churn_<yyyymm>.csv y su csv de input/procesados/: el mes deja
-de estar procesado. El reporte queda desactualizado hasta la próxima corrida.
+deshecho se borran sus csv de output/ (churn_<yyyymm>.csv en fase 2, uno por estrategia en
+fase 1): el mes deja de estar procesado. El reporte queda desactualizado hasta la próxima
+corrida.
 
-Los csv de input/procesados/ se borran: hay que tener los originales en otro lado (los de
-ensayo están en datos/inputs_prueba/).
+Los csv de input/procesados/ nunca se tocan (en clase son los archivos de la cátedra). Para
+volver a correr un mes, se copia su csv de input/procesados/ a input/.
 """
 import argparse
 import shutil
@@ -65,12 +66,12 @@ def deshacer(cfg, bd, hasta, preguntar):
         bd.descartar_staging(staging.name)
     for _ in a_deshacer:
         mes = bd.deshacer_ultimo()
-        (ruta(cfg, 'output') / f'churn_{mes}.csv').unlink(missing_ok=True)
-        (ruta(cfg, 'procesados') / f'{mes}.csv').unlink(missing_ok=True)
+        for archivo in ruta(cfg, 'output').glob(f'churn_{mes}*.csv'):   # fase 2 y fase 1 (_A, _B, …)
+            archivo.unlink()
         print(f'{mes} deshecho')
 
     print(f'Ahora el último mes procesado es {bd.ultimo_mes_procesado()}')
-    print(f'El próximo a correr es {a_deshacer[0]}: copiá su csv a input/')
+    print(f'El próximo a correr es {a_deshacer[0]}: copiá su csv de input/procesados/ a input/')
 
 
 def main():
@@ -100,10 +101,8 @@ def main():
     salidas = vaciar(ruta(cfg, 'output'), '*.csv')
     reportes = vaciar(ruta(cfg, 'reportes'))
 
-    procesados = vaciar(ruta(cfg, 'procesados'), '*.csv')
-
     print(f'Estado restaurado: procesado hasta {bd.ultimo_mes_procesado()}')
-    print(f'Borrados: {salidas} outputs, {reportes} reportes, {procesados} csv procesados')
+    print(f'Borrados: {salidas} outputs y {reportes} reportes (input/procesados/ no se toca)')
     pendientes = sorted(p.name for p in ruta(cfg, 'input').glob('*.csv'))
     if pendientes:
         print(f'Ojo: en input/ hay {", ".join(pendientes)}; correr_pipeline toma uno solo')

@@ -38,7 +38,11 @@ from herramientas.funciones_comunes import ruta
 
 # Categorías que solo sirven dentro de la corrida y no pasan a la base en el commit.
 # recibido: el csv del mes tal como llegó, ya leído y tipado por validar
-CATEGORIAS_TEMPORALES = {'recibido'}
+# salidas: output y reporte del mes; el commit los publica en output/ y reportes/
+CATEGORIAS_TEMPORALES = {'recibido', 'salidas'}
+
+# Carpetas de salida (claves de rutas en config.yaml)
+DESTINOS_SALIDA = ('output', 'reportes')
 
 
 class BaseDatos:
@@ -48,6 +52,7 @@ class BaseDatos:
         self.staging = ruta(cfg, 'staging')
         self.modelos = ruta(cfg, 'modelos_entrenados')
         self.estado_inicial = ruta(cfg, 'estado_inicial')
+        self.salidas = {destino: ruta(cfg, destino) for destino in DESTINOS_SALIDA}
 
     def _raiz(self, corrida):
         return self.staging / str(corrida) if corrida else self.estado
@@ -192,6 +197,22 @@ class BaseDatos:
     def descartar_staging(self, corrida):
         shutil.rmtree(self._raiz(corrida), ignore_errors=True)
 
+    # ------------------------------------------------------------------ salidas del mes
+
+    def escribir_salida(self, corrida, destino, nombre, texto):
+        """Deja un archivo de salida (destino: 'output' o 'reportes') en el staging de la
+        corrida. Se publica en su carpeta recién en el commit: así nunca queda a la vista
+        el output de un mes que no terminó."""
+        if destino not in self.salidas:
+            raise ValueError(f'Destino de salida desconocido: {destino}')
+        archivo = self._raiz(corrida) / 'salidas' / destino / nombre
+        archivo.parent.mkdir(parents=True, exist_ok=True)
+        temporal = archivo.with_suffix('.tmp')
+        temporal.write_bytes(texto.encode('utf-8'))   # bytes: igual en Windows y en Linux
+        os.replace(temporal, archivo)
+
+    # ------------------------------------------------------------------ commit
+
     def commit(self, corrida):
         """Pasa el staging de la corrida a la base y anota el mes como procesado.
 
@@ -215,9 +236,25 @@ class BaseDatos:
             destino = self.estado / relativo
             destino.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(origen / relativo, destino)
+        # Las salidas se publican antes de marcar el mes: si se corta acá, el mes no
+        # figura procesado y repetir el commit las vuelve a copiar
+        self._publicar_salidas(origen)
         # Último paso: recién acá el mes cuenta como procesado
         self.marcar_procesados([corrida])
         self.descartar_staging(corrida)
+
+    def _publicar_salidas(self, origen):
+        """Copia las salidas del staging a output/ y reportes/, sin dejar nunca un archivo
+        a medio escribir."""
+        for destino, carpeta in self.salidas.items():
+            for archivo in sorted((origen / 'salidas' / destino).glob('*')):
+                if archivo.suffix == '.tmp':
+                    continue
+                final = carpeta / archivo.name
+                final.parent.mkdir(parents=True, exist_ok=True)
+                temporal = final.with_suffix('.tmp')
+                shutil.copy2(archivo, temporal)
+                os.replace(temporal, final)
 
     def _planear_commit(self, corrida, origen):
         """El registro de lo que el commit escribe, con respaldo de lo que pisa. Si un commit

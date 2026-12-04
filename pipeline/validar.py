@@ -20,6 +20,8 @@ la etapa 2.
 Lo "normal" sale de la referencia de 2019, que arma construir_referencia() y guarda
 herramientas/inicializar.py. Los umbrales están en config.yaml (validacion).
 """
+import textwrap
+
 import numpy as np
 import pandas as pd
 
@@ -100,12 +102,30 @@ def ejecutar(archivo, bd, cfg):
     bd.marcar_etapa(mes, ETAPA)
 
     alertas = tabla[tabla['nivel'] == 'ALERTA']
-    print(f'Validar {mes}: {len(df):,} clientes · {len(alertas)} alertas '
+    print(f'    {len(df):,} clientes · {len(alertas)} alertas '
           f'({int(tabla["neutralizar"].sum())} variables a neutralizar) · '
-          f'{(tabla["nivel"] == "INFO").sum()} info')
-    for _, h in alertas.iterrows():
-        print(f'  ALERTA {h["chequeo"]} {h["variable"] or ""}: {h["detalle"]}')
+          f'{(tabla["nivel"] == "INFO").sum()} info', flush=True)
+    # Las variables rotas y el drift pueden ser decenas: van agrupados, con sus nombres (el
+    # detalle de cada una queda en la tabla validacion). Las otras alertas (columna
+    # faltante, tipo, clientes) son raras y van una por línea
+    rotas = alertas[alertas['chequeo'] == 'rota']
+    drift = alertas[alertas['chequeo'] == 'drift']
+    for _, h in alertas[~alertas['chequeo'].isin(['rota', 'drift'])].iterrows():
+        print(f'    ALERTA {h["chequeo"]} {h["variable"] or ""}: {h["detalle"]}', flush=True)
+    # Un título por motivo (por ejemplo "Constante (0)…") y abajo sus variables
+    for detalle, grupo in rotas.groupby('detalle', sort=False):
+        _imprimir_lista(f'ALERTA rota · {detalle} ({len(grupo)}, se neutralizan):', grupo['variable'])
+    if len(drift):
+        _imprimir_lista(f'ALERTA drift · PSI contra 2019 ({len(drift)}, solo se registra):',
+                        [f'{h["variable"]} {h["valor"]:.2f}' for _, h in drift.iterrows()])
     return mes
+
+
+def _imprimir_lista(titulo, elementos):
+    """El título en un renglón y abajo la lista, en renglones de hasta 100 caracteres."""
+    print(f'    {titulo}', flush=True)
+    print(textwrap.fill(' · '.join(elementos), width=100,
+                        initial_indent='      ', subsequent_indent='      '), flush=True)
 
 
 def _validar_mes(archivo, bd):

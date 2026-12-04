@@ -24,8 +24,8 @@ import time
 import pandas as pd
 import yaml
 
-from herramientas.funciones_comunes import (FrenoDePipeline, cargar_config, mes_de_archivo,
-                                            ruta)
+from herramientas.funciones_comunes import (RAIZ, FrenoDePipeline, cargar_config,
+                                            mes_de_archivo, ruta)
 from pipeline.base_datos import BaseDatos
 
 ETAPAS = ['validar', 'actualizar', 'evaluar', 'predecir', 'reportar']
@@ -73,6 +73,10 @@ def registrar_tiempo(bd, mes, etapa, segundos):
 
 
 def main():
+    # En Windows, con la salida redirigida (| tee), Python no escribe en UTF-8 y los acentos
+    # y los "·" salen rotos
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--desde', choices=ETAPAS, help='corre desde esta etapa aunque tenga marca')
     parser.add_argument('--reiniciar-mes', action='store_true',
@@ -97,17 +101,18 @@ def main():
             bd.descartar_staging(mes)
             print(f'Staging de {mes} descartado: empieza de cero')
 
-        print(f'=== Corrida de {mes} ===')
+        print(f'=== Corrida de {mes} ===', flush=True)
         forzar = False
         total = 0.0
-        for etapa in ETAPAS:
+        for i, etapa in enumerate(ETAPAS, start=1):
             forzar = forzar or etapa == args.desde
             if bd.etapa_terminada(mes, etapa) and not forzar:
-                print(f'{etapa}: ya estaba terminada, se saltea')
+                print(f'\n{i}/{len(ETAPAS)} {etapa}: ya estaba terminada, se saltea', flush=True)
                 continue
+            print(f'\n{i}/{len(ETAPAS)} {etapa}', flush=True)
             segundos = correr_etapa(etapa, archivo, mes, bd, cfg)
             total = registrar_tiempo(bd, mes, etapa, segundos)
-            print(f'{etapa}: {segundos:.0f} s')
+            print(f'    terminó en {segundos:.0f} s', flush=True)
 
         # Recién acá: un STOP de validar no tiene que dejar nada escrito
         bd.escribir_tabla('configs', pd.DataFrame({'config': [yaml.safe_dump(cfg, allow_unicode=True)]}),
@@ -115,12 +120,13 @@ def main():
         bd.commit(mes)
         destino = mover_a_procesados(archivo, cfg)
     except FrenoDePipeline as e:
-        print(f'STOP: {e}')
+        print(f'\nSTOP: {e}', flush=True)
         sys.exit(1)
 
     limite = cfg['limite_minutos']
     aviso = '' if total <= limite * 60 else f' · SUPERA EL LÍMITE DE {limite} MINUTOS'
-    print(f'=== {mes} procesado en {total / 60:.1f} min{aviso} · csv movido a {destino} ===')
+    print(f'\n=== {mes} procesado en {total / 60:.1f} min{aviso} · csv movido a '
+          f'{os.path.relpath(destino, RAIZ)} ===\n', flush=True)
 
 
 if __name__ == '__main__':

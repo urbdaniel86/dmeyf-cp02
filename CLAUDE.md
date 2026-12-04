@@ -55,9 +55,10 @@ Estas reglas sostienen todo el diseño. No las cambies sin que el grupo lo decid
 6. **El corte es una cantidad de envíos (top N)**, no un umbral de probabilidad: sobrevive al
    reentrenamiento.
 7. **Validación en tres niveles.** Stop (mes duplicado o fuera de orden, archivo ilegible,
-   falta `numero_de_cliente`): frena sin tocar nada. Alerta (variable rota, columna
-   faltante, tipo incorrecto): pone NA, lo registra y sigue. Info: solo registra. Una
-   variable rota nunca justifica perder el mes.
+   falta `numero_de_cliente`, o la mayoría de las filas trae otro `foto_mes`, porque es el
+   archivo de otro mes; umbral en `config.yaml`): frena sin tocar nada. Alerta (variable
+   rota, columna faltante, tipo incorrecto): pone NA, lo registra y sigue. Info: solo
+   registra. Una variable rota nunca justifica perder el mes.
 8. **Un archivo por modelo en `modelos/`** (`modelo_a.py`, `modelo_b.py`, …), todos con la
    misma forma: `REENTRENABLE`, `meses_entrenamiento`, `entrenar`, `predecir`. Son
    autocontenidos a propósito (repiten código): un modelo nuevo es una copia de
@@ -79,7 +80,7 @@ Estas reglas sostienen todo el diseño. No las cambies sin que el grupo lo decid
     los STOP), `cargar_config`, `ruta` (ruta absoluta de una clave de `config.yaml`),
     `sumar_meses` (aritmética de meses `yyyymm`), `mes_de_archivo`, `calcular_clase` (la
     clase de M-2, con la lógica de la cátedra), `asegurar_dataset` (descarga el dataset
-    completo si no está), `cargar_modelo` (`'A'` → `modelos/modelo_a.py`),
+    completo si no está y lo deja en parquet), `cargar_modelo` (`'A'` → `modelos/modelo_a.py`),
     `armar_entrenamiento` (features + clase de varios meses, para entrenar),
     `agregar_avisos` (tabla `avisos`), y las curvas: `curva_ganancia`, `corte_por_vecinos`,
     `auc` y `medir_predicciones` (todas las métricas de una estrategia en un mes con clase).
@@ -104,7 +105,7 @@ nov-19 y dic-19):
 - `predicciones/<mes>.parquet`: `numero_de_cliente`, `estrategia`, `probabilidad`. Todas
   las estrategias, todos los clientes (formato largo).
 - Tabla `decisiones`: una fila por estrategia y mes a mandar: `mes`, `estrategia`,
-  `n_envios`, `campeon` (bool; en el calentamiento, False para todas) y `origen`.
+  `n_envios`, `campeon` (bool; en el calentamiento y en fase 1, False para todas) y `origen`.
 - Tabla `metricas`: una fila por estrategia y mes con clase: `mes`, `estrategia`, `auc`,
   `n`, `ganancia_n`, `n_max`, `ganancia_max`, `n_usado`, `ganancia_usada` (las arma
   `medir_predicciones`).
@@ -124,6 +125,9 @@ Las tablas que escribe `inicializar.py` quedan con `mes_corrida` 0: por eso `met
   `leer_tabla(nombre, corrida)`.
 - Checkpoint: `marcar_etapa(corrida, etapa)`, `etapa_terminada(corrida, etapa)`,
   `commit(corrida)`, `descartar_staging(corrida)`.
+- Salidas del mes: `escribir_salida(corrida, destino, nombre, texto)`, con destino `output`
+  o `reportes`. Quedan en staging y el commit las publica antes de marcar el mes: nunca
+  queda a la vista el output de un mes que no terminó.
 - Modelos entrenados (uno por semilla, en `modelos/entrenados/<estrategia>/`):
   `guardar_modelos(estrategia, modelos, corrida)`, `leer_modelos(estrategia, corrida)`,
   `existen_modelos(estrategia, corrida)`. Un reentreno con corrida queda en staging y
@@ -151,9 +155,13 @@ Las tablas que escribe `inicializar.py` quedan con `mes_corrida` 0: por eso `met
 
 **Decisiones del grupo** (esquema v5, 02/12/2026):
 
-- **Dos fases.** Fase 1: A y B corren en paralelo, cada una con su curva, su corte y su
-  lista. Fase 2: compiten y sale un solo output, el del campeón. En las dos fases, todas las
-  estrategias predicen y se guardan todos los meses: sin eso no hay curvas para compararlas.
+- **Dos fases** (de diseño, no momentos de una corrida: `campeon.competir` en
+  `config.yaml`). Una corrida entera es fase 1 o fase 2. Fase 1 (`competir: false`): A y B
+  corren en paralelo, sin competir, cada una con su curva, su corte y su csv
+  (`output/churn_<yyyymm>_<estrategia>.csv`). Fase 2 (`competir: true`): compiten y sale un
+  solo output, `output/churn_<yyyymm>.csv`, el del campeón; es el formato de la consigna,
+  así que en clase se corre en fase 2. En las dos fases, todas las estrategias predicen y se
+  guardan todos los meses: sin eso no hay curvas para compararlas.
 - **Campeón (fase 2): R1 + margen.** Cada mes se mira la curva de M-2: la retadora pasa a
   campeona si su ganancia supera a la del campeón por más del margen (`config.yaml`). Cada
   estrategia se mide en su propio N, sacado con la regla del corte.
@@ -168,7 +176,8 @@ Las tablas que escribe `inicializar.py` quedan con `mes_corrida` 0: por eso `met
   corte de sus tests. El test de oct-19 tiene que reproducir los experimentos:
   A 292,3 M · AUC 0,9232 · N 4.091; B 290,1 M · AUC 0,9240 · N 4.011.
 - **Output.** Todos los clientes del mes, con `probabilidad` y `enviar` (1 a los top N, 0 al
-  resto).
+  resto), ordenados por la probabilidad de su estrategia. Pasa por staging y se publica en
+  el commit.
 - **Alerta "caen las dos".** El reporte avisa si las dos estrategias tienen una ganancia más de
   X% abajo de su promedio de los últimos meses (X en `config.yaml`).
 

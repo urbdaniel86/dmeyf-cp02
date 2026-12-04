@@ -1,10 +1,11 @@
-# dmeyf-cp02 · Pipeline productivo de churn
+# dmeyf-cp02 · Pipeline Productivo de Churn
 
 Segunda competencia de DMEyF 2026 (comisión de los lunes). En lugar de un submit,
 construimos un pipeline que procesa los datos **mes a mes**, como si el modelo
 estuviera en producción, y genera:
 
-- `output/churn_<yyyymm>.csv`: los clientes a los que marketing tiene que enviar el estímulo.
+- `output/churn_<yyyymm>.csv`: los clientes a los que marketing tiene que enviar el estímulo
+  (fase 2; en fase 1, un `churn_<yyyymm>_<estrategia>.csv` por estrategia).
 - `reportes/`: un reporte acumulativo que muestra cómo evolucionan los modelos.
 
 ## Reglas de la consigna
@@ -22,7 +23,7 @@ input/M.csv
  1. VALIDAR            mes esperado · columnas y tipos · variables rotas
  2. ACTUALIZAR         neutralizar variables rotas · features de M · clase definitiva de M-2
  3. EVALUAR Y DECIDIR  métricas de M-2 por modelo · campeón · reentrenar o no · corte
- 4. PREDECIR           todos los modelos sobre M · output/churn_M.csv con el campeón
+ 4. PREDECIR           todos los modelos sobre M · output: el del campeón (fase 2) o uno por estrategia (fase 1)
  5. REPORTAR           reporte acumulativo a partir de la base de métricas
 ```
 
@@ -40,47 +41,162 @@ CONTINUA si está en M. Es definitiva: nunca se reescribe.
 
 ## Cómo se corre
 
+Instalación, una sola vez:
+
 ```bash
 conda env create -f environment.yml
+```
+
+### Receta
+
+Todo en la terminal (Git Bash en Windows), desde la raíz del repo.
+
+**Paso 0. Activar el entorno** (cada vez que se abre la terminal)
+
+```bash
 conda activate dmeyf-cp02
 ```
 
-Una sola vez (o cuando cambien las features o los modelos): construye el estado inicial
-con 2019 y lo guarda como snapshot.
+**Paso 1. Elegir qué correr en `config.yaml`** (ver "Opciones en config.yaml", abajo).
+
+**Paso 2. Preparar 2019 y el calentamiento** (una vez, o cuando cambien las features o
+los modelos). Construye el estado inicial con 2019 y lo guarda como snapshot.
 
 ```bash
 python herramientas/inicializar.py
 ```
 
-Genera los archivos de ensayo 202001 a 202006 en `datos/inputs_prueba/`:
+- **Tiempo:** A tarda ~2 h 20 min (4 entrenamientos de 23 a 46 min, con 8 hilos, en la
+  máquina de Guille con 32 GB de RAM) y B ~15 min.
+  La primera vez también baja el dataset (~700 MB) y lo convierte a parquet (una sola vez,
+  unos minutos; de ahí en adelante se lee en segundos).
+- **Memoria:** necesita todo 2019 junto para armar la referencia (~2,5 GB, con picos de ~5 GB).
+- **Si se corta:** se vuelve a correr. Lo terminado se saltea (cada estrategia tiene una
+  huella de su `.py` y de `features.py`); la estrategia que quedó a medias se rehace entera.
+- **Ver los números:** `python exploracion/reporte_calentamiento.py` muestra los tests de
+  sep-19 y oct-19 de cada estrategia contra los de los experimentos, y los envíos de nov-19
+  y dic-19. Solo lee el estado; deja `exploracion/reporte_calentamiento.html` (no se sube
+  a GitHub).
+
+**Paso 3. Armar los archivos de 202001 a 202006** (una vez)
 
 ```bash
 python herramientas/preparar_inputs.py
 ```
 
-Por cada mes: copiar el archivo a `input/` y correr
+Deja `202001.csv` a `202006.csv` en `datos/inputs_prueba/`. Hay que procesarlos todos, en
+orden, antes de la clase: la cátedra trae 202007 a 202009 y el pipeline espera que el
+último mes procesado sea 202006. Para probar la validación con archivos rotos, ver
+"Archivos de prueba", abajo.
+
+**Paso 4. Correr un mes** (se repite por cada mes, en orden)
 
 ```bash
+cp datos/inputs_prueba/<yyyymm>.csv input/
 python correr_pipeline.py
 ```
 
-Para volver al estado inicial y empezar a probar de nuevo:
+En clase, en lugar de `datos/inputs_prueba` va la carpeta donde dejes los archivos de la cátedra.
+
+- `output/`: en fase 1, `churn_<yyyymm>_A.csv` y `churn_<yyyymm>_B.csv`; en fase 2,
+  `churn_<yyyymm>.csv`.
+- `reportes/reporte.html`: el reporte acumulativo (se abre en el navegador).
+- Al terminar, el csv del mes pasa a `input/procesados/`.
+
+**Paso 5. Volver a empezar** (sin repetir inicializar)
+
+Antes, guardar el ensayo (ver "Guardar un ensayo", abajo): `resetear` borra el estado, los
+outputs y el reporte.
 
 ```bash
-python herramientas/resetear.py
+python herramientas/resetear.py                    # vuelve al final de inicializar
+python herramientas/resetear.py --deshacer         # deshace solo el último mes
+python herramientas/resetear.py --hasta <yyyymm>   # deshace hasta que el último sea ese mes
 ```
 
-O para deshacer meses sin volver al principio (por ejemplo, volver a junio después de
-correr julio a septiembre en clase):
+Solo se deshacen meses de 2020 en adelante (por ejemplo, volver a junio después de correr
+julio a septiembre en clase). Deshacer un mes borra su output (deja de estar procesado).
+Su csv queda en `input/procesados/`: para volver a correrlo, se copia de ahí a `input/`.
+
+### Orden de las pruebas
+
+Para probar el pipeline entero en una máquina, conviene este orden (de lo más rápido a
+lo más largo):
+
+1. **B sola.** Comentar A en `config.yaml` (con `#`), inicializar (~20 min) y correr
+   202001 a 202006 (~4-5 min por mes). Sirve para ver que todo anda de punta a punta.
+2. **Calentar A.** `resetear`, descomentar A e inicializar. B se saltea (por la huella)
+   y solo se entrena A: tarda horas, conviene dejarlo de noche.
+3. **A y B sin competir** (fase 1, `competir: false`). `resetear` y 202001 a 202006: sale
+   un csv por estrategia y el reporte las compara.
+4. **A y B compitiendo** (fase 2, `competir: true`). `resetear` y otra vez 202001 a
+   202006: sale un solo csv, el del campeón. Es como se corre en clase.
+
+Entre 3 y 4 no hace falta repetir inicializar: el calentamiento es el mismo en las dos
+fases. Antes de cada `resetear`, guardar el ensayo (abajo): `resetear` borra `estado/`,
+`output/` y `reportes/`.
+
+### Guardar un ensayo (antes de resetear)
+
+**Siempre antes del `resetear`**: `resetear` borra `estado/`, `output/` y `reportes/`, y
+lo que no se copió se pierde. Al terminar un ensayo se copia a `datos/ensayos/` (que no
+sube a GitHub). Conviene correr los meses guardando el log de cada uno:
 
 ```bash
-python herramientas/resetear.py --deshacer        # deshace el último mes procesado
-python herramientas/resetear.py --hasta 202006    # deshace hasta que el último sea 202006
+python -u correr_pipeline.py 2>&1 | tee datos/pipeline_<yyyymm>.log
 ```
 
-Solo se deshacen meses de 2020 en adelante. Deshacer un mes borra su output y su csv de
-`input/procesados/` (deja de estar procesado): para volver a correrlo hay que copiar el csv
-original a `input/`.
+Y al final (cambiando la fecha y el nombre del ensayo en las dos primeras líneas):
+
+```bash
+N=2026-12-03_Estrategia-B-Sola
+E=datos/ensayos/$N
+mkdir -p $E/reporte $E/output $E/logs
+cp reportes/reporte.html $E/reporte/reporte_${N}_202001-202006.html
+cp output/*.csv $E/output/
+mv datos/pipeline_2020*.log $E/logs/
+cp -r estado $E/estado          # opcional: permite rehacer el reporte después
+ls -R $E | head -30
+```
+
+Queda así:
+
+```
+datos/ensayos/2026-12-03_Estrategia-B-Sola/
+├── reporte/   reporte_2026-12-03_Estrategia-B-Sola_202001-202006.html
+├── output/    churn_202001_B.csv … churn_202006_B.csv
+├── logs/      pipeline_202001.log … pipeline_202006.log
+└── estado/    (opcional) el estado al final del ensayo
+```
+
+El reporte lleva el nombre del ensayo para que se entienda solo si se manda a alguien.
+
+### Opciones en config.yaml
+
+Las que se tocan seguido:
+
+| Opción | Valores | Qué cambia | ¿Hay que repetir inicializar? |
+|---|---|---|---|
+| `campeon.competir` | `false` / `true` | Fase 1 (un csv por estrategia) o fase 2 (campeón, un csv) | No, alcanza con resetear |
+| `modelos:` | comentar A o B con `#` | Qué estrategias corren | Sí, si se agrega una que no se calentó |
+
+Las que se ajustan con el análisis de 2019 (provisorias):
+
+| Opción | Hoy | Qué es |
+|---|---|---|
+| `campeon.inicial` | `A` | Campeón de arranque en fase 2 |
+| `campeon.margen` | `0.04` | Por cuánto tiene que ganar la retadora para pasar a campeona |
+| `corte.ventana_vecinos` | `200` | El ±k del corte por vecinos |
+| `alertas.caida_ambas` / `caida_meses` | `0.10` / `3` | Alerta "caen las dos" |
+| `validacion: …` | varios | Umbrales de validación (STOP, alertas, drift) |
+
+Las que no se tocan: `rutas`, `url_dataset`, `ganancia`, `meses.desarrollo` (es regla de
+la consigna) y `limite_minutos`.
+
+- Si se cambia `modelos:` o `competir` para una prueba, **no se commitea** sin acordarlo
+  con el grupo.
+- Todo cambio en el config vale para inicializar y para el pipeline a la vez: leen el
+  mismo archivo.
 
 ### Si una corrida se cae
 
@@ -90,6 +206,14 @@ vuelve a correr `correr_pipeline.py` y retoma desde la etapa donde quedó; la ba
 queda a medio escribir. Con `--desde <etapa>` se fuerza a repetir desde una etapa (por
 ejemplo, después de corregir código), y con `--reiniciar-mes` se descarta lo hecho y el
 mes empieza de cero.
+
+### Archivos de prueba
+
+Genera los archivos de ensayo 202001 a 202006 en `datos/inputs_prueba/` (una vez):
+
+```bash
+python herramientas/preparar_inputs.py
+```
 
 Para probar la validación con archivos rotos:
 
@@ -127,6 +251,7 @@ modelos/
   entrenados/         los modelos entrenados (.txt de LightGBM), no se suben a GitHub
 
 exploracion/          pruebas del grupo, solo con datos 2019; lo que funciona pasa a pipeline/
+  reporte_calentamiento.py  los tests de sep-19 y oct-19 de A y B, después de inicializar
 
 input/  output/  reportes/  estado/  estado_inicial/  datos/
 ```
