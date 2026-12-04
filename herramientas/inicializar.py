@@ -66,6 +66,10 @@ from pipeline.validar import construir_referencia
 
 
 def main():
+    # En Windows, con la salida redirigida (| tee), Python no escribe en UTF-8 y los acentos
+    # y los "·" salen rotos
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
     cfg = cargar_config()
     bd = BaseDatos(cfg)
     desde, hasta = cfg['meses']['desarrollo']

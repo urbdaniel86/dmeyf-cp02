@@ -31,7 +31,7 @@ def ejecutar(mes, bd, cfg):
     # Queda en staging: el commit lo publica en reportes/ recién cuando el mes terminó
     bd.escribir_salida(mes, 'reportes', 'reporte.html', _PLANTILLA.format(mes=mes, cuerpo=cuerpo))
     bd.marcar_etapa(mes, ETAPA)
-    print(f'Reportar {mes}: reporte.html (se publica en reportes/ con el commit)')
+    print('    reporte.html (se publica en reportes/ con el commit)', flush=True)
 
 
 def _tabla(df):

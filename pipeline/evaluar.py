@@ -51,9 +51,9 @@ def ejecutar(mes, bd, cfg):
     # 1. Métricas de M-2
     metricas = _medir_m2(m2, estrategias, bd, mes, cfg, decisiones_previas, avisos)
     bd.escribir_tabla('metricas', metricas, corrida=mes)
-    print(f'evaluar · curvas de {m2}:', flush=True)
+    print(f'    curvas de {m2}:', flush=True)
     for _, r in metricas.iterrows():
-        print(f'  {r["estrategia"]}: AUC {r["auc"]:.4f} · N {r["n"]:,} · ganancia en N '
+        print(f'      {r["estrategia"]}: AUC {r["auc"]:.4f} · N {r["n"]:,} · ganancia en N '
               f'{r["ganancia_n"] / 1e6:,.1f} M (pico {r["ganancia_max"] / 1e6:,.1f} M en {r["n_max"]:,})',
               flush=True)
 
@@ -71,12 +71,12 @@ def ejecutar(mes, bd, cfg):
         if not modelo.REENTRENABLE:
             continue
         meses = modelo.meses_entrenamiento(m2)
-        print(f'  {e}: reentrenando con {meses[0]}-{meses[-1]}...', flush=True)
+        print(f'    {e}: reentrenando con {meses[0]}-{meses[-1]}...', flush=True)
         inicio = time.perf_counter()
         bd.guardar_modelos(e, modelo.entrenar(armar_entrenamiento(bd, meses, corrida=mes)), corrida=mes)
         reentrenos.append({'estrategia': e, 'meses': f'{meses[0]}-{meses[-1]}',
                            'segundos': round(time.perf_counter() - inicio, 1)})
-        print(f'    {reentrenos[-1]["segundos"]:.0f} s', flush=True)
+        print(f'      {reentrenos[-1]["segundos"]:.0f} s', flush=True)
     bd.escribir_tabla('reentrenos', pd.DataFrame(reentrenos, columns=['estrategia', 'meses', 'segundos']),
                       corrida=mes)
 
@@ -90,10 +90,10 @@ def ejecutar(mes, bd, cfg):
     agregar_avisos(bd, mes, ETAPA, avisos)
     bd.marcar_etapa(mes, ETAPA)
 
-    print(f'  Campeón: {campeon or "ninguno"} ({motivo}) · envíos: '
+    print(f'    campeón: {campeon or "ninguno"} ({motivo}) · envíos: '
           + ', '.join(f'{d.estrategia} {d.n_envios:,}' for d in decisiones.itertuples()), flush=True)
     for a in avisos:
-        print(f'  AVISO: {a}', flush=True)
+        print(f'    AVISO: {a}', flush=True)
 
 
 def _medir_m2(m2, estrategias, bd, mes, cfg, decisiones_previas, avisos):

@@ -59,11 +59,12 @@ def ejecutar(mes, bd, cfg):
         # Fase 1: uno por estrategia, cada una con su probabilidad y su N
         listas = [(f'churn_{mes}_{e}.csv', e) for e in cfg['modelos']]
 
-    print(f'Predecir {mes}: {len(features):,} clientes · se publica en output/ con el commit')
     for nombre, e in listas:
         salida = armar_salida(predicciones[predicciones['estrategia'] == e], envios[e])
         bd.escribir_salida(mes, 'output', nombre, salida.to_csv(index=False, lineterminator='\n'))
-        print(f'  {nombre}: {e} · enviar = 1 a {int(salida["enviar"].sum()):,}')
+        print(f'    {nombre} ({e}): enviar = 1 a {int(salida["enviar"].sum()):,} de '
+              f'{len(salida):,} clientes', flush=True)
+    print('    se publica en output/ con el commit', flush=True)
 
     bd.marcar_etapa(mes, ETAPA)
 
