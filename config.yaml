@@ -35,8 +35,9 @@ validacion:              # provisorios: a ajustar con el EDA de 2019
   psi_alerta: 0.25             # drift: ALERTA desde acá (solo se registra, no se neutraliza)
 
 campeon:
-  competir: false        # false = fase 1: cada estrategia saca su csv, sin campeón
-                         # true  = fase 2: compiten (R1 + margen) y sale un csv, el del campeón
+  competir: true         # true  = fase 2: compiten (R1 + margen) y sale un csv, el del campeón
+                         #         (lo que pide la consigna: queda así por defecto)
+                         # false = fase 1, solo para pruebas: cada estrategia saca su csv, sin campeón
   inicial: A             # el campeón de ene-20, cuando todavía no hubo ninguno
   margen: 0.04           # a definir: la retadora pasa si supera al campeón por más de esta fracción
 
@@ -49,15 +50,6 @@ alertas:
 
 # Modelos activos. Cada clave es un archivo en modelos/ (A -> modelo_a.py). La receta
 # (ventana, pesos, hiperparámetros) vive en el .py; sacar una entrada lo desactiva.
-#
-# Estado del ensayo (Guille, 03/12/2026):
-#   1. B sola: hecho. inicializar (~20 min) y 202001-202006 en fase 1 (~4-5 min por mes).
-#   2. A: calentándose ahora con inicializar (B se saltea por la huella). Tarda horas.
-#   3. Después: A y B juntas en 202001-202006, sin competir (fase 1, competir: false).
-#   4. Al final: resetear y otra vez 202001-202006, compitiendo (fase 2, competir: true).
-# Para probarlo en su máquina, conviene el mismo orden: primero B sola (comentando A con #),
-# después resetear, descomentar A e inicializar, luego las dos sin competir y por último
-# compitiendo. Entre 3 y 4 no hace falta repetir inicializar: alcanza con resetear.
 modelos:
   A:
     descripcion: H2 · 6 meses, congelado (campeón inicial)

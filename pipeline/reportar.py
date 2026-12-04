@@ -204,12 +204,16 @@ def _a_html(fig, descripcion):
 
 
 def _grafico_lineas(m, series, titulo):
-    """Una línea por estrategia y por serie (columna, etiqueta, estilo de línea)."""
+    """Una línea por estrategia y por serie (columna, etiqueta, estilo de línea). Una serie
+    sin ningún dato (por ejemplo, la ganancia real de los tests del calentamiento) no se
+    dibuja, para que no aparezca en la leyenda."""
     meses = sorted(m['mes'].unique())
     fig, ax = _ejes(titulo)
     for e in sorted(m['estrategia'].unique()):
         d = m[m['estrategia'] == e].set_index('mes').reindex(meses)
         for columna, etiqueta, estilo in series:
+            if d[columna].isna().all():
+                continue
             ax.plot(range(len(meses)), d[columna], linestyle=estilo, color=_color(e), linewidth=2,
                     marker='o', markersize=6, markeredgecolor='white', markeredgewidth=1.5,
                     label=f'{e} · {etiqueta}' if etiqueta else e)
