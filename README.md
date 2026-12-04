@@ -66,12 +66,17 @@ los modelos). Construye el estado inicial con 2019 y lo guarda como snapshot.
 python herramientas/inicializar.py
 ```
 
-- **Tiempo:** A tarda ~3 h 20 min (4 entrenamientos de ~50 min con 16 hilos) y B ~15 min.
+- **Tiempo:** A tarda ~2 h 20 min (4 entrenamientos de 23 a 46 min, con 8 hilos, en la
+  máquina de Guille con 32 GB de RAM) y B ~15 min.
   La primera vez también baja el dataset (~700 MB) y lo convierte a parquet (una sola vez,
   unos minutos; de ahí en adelante se lee en segundos).
 - **Memoria:** necesita todo 2019 junto para armar la referencia (~2,5 GB, con picos de ~5 GB).
 - **Si se corta:** se vuelve a correr. Lo terminado se saltea (cada estrategia tiene una
   huella de su `.py` y de `features.py`); la estrategia que quedó a medias se rehace entera.
+- **Ver los números:** `python exploracion/reporte_calentamiento.py` muestra los tests de
+  sep-19 y oct-19 de cada estrategia contra los de los experimentos, y los envíos de nov-19
+  y dic-19. Solo lee el estado; deja `exploracion/reporte_calentamiento.html` (no se sube
+  a GitHub).
 
 **Paso 3. Armar los archivos de 202001 a 202006** (una vez)
 
@@ -246,6 +251,7 @@ modelos/
   entrenados/         los modelos entrenados (.txt de LightGBM), no se suben a GitHub
 
 exploracion/          pruebas del grupo, solo con datos 2019; lo que funciona pasa a pipeline/
+  reporte_calentamiento.py  los tests de sep-19 y oct-19 de A y B, después de inicializar
 
 input/  output/  reportes/  estado/  estado_inicial/  datos/
 ```
