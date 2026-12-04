@@ -100,6 +100,9 @@ En clase, en lugar de `datos/inputs_prueba` va la carpeta donde dejes los archiv
 
 **Paso 5. Volver a empezar** (sin repetir inicializar)
 
+Antes, guardar el ensayo (ver "Guardar un ensayo", abajo): `resetear` borra el estado, los
+outputs y el reporte.
+
 ```bash
 python herramientas/resetear.py                    # vuelve al final de inicializar
 python herramientas/resetear.py --deshacer         # deshace solo el último mes
@@ -125,8 +128,43 @@ lo más largo):
    202006: sale un solo csv, el del campeón. Es como se corre en clase.
 
 Entre 3 y 4 no hace falta repetir inicializar: el calentamiento es el mismo en las dos
-fases. Antes de cada `resetear`, guardar lo que se quiera conservar (`reportes/`,
-`output/` y, para poder rehacer el reporte, `estado/`): `resetear` los borra.
+fases. Antes de cada `resetear`, guardar el ensayo (abajo): `resetear` borra `estado/`,
+`output/` y `reportes/`.
+
+### Guardar un ensayo (antes de resetear)
+
+**Siempre antes del `resetear`**: `resetear` borra `estado/`, `output/` y `reportes/`, y
+lo que no se copió se pierde. Al terminar un ensayo se copia a `datos/ensayos/` (que no
+sube a GitHub). Conviene correr los meses guardando el log de cada uno:
+
+```bash
+python -u correr_pipeline.py 2>&1 | tee datos/pipeline_<yyyymm>.log
+```
+
+Y al final (cambiando la fecha y el nombre del ensayo en las dos primeras líneas):
+
+```bash
+N=2026-12-03_Estrategia-B-Sola
+E=datos/ensayos/$N
+mkdir -p $E/reporte $E/output $E/logs
+cp reportes/reporte.html $E/reporte/reporte_${N}_202001-202006.html
+cp output/*.csv $E/output/
+mv datos/pipeline_2020*.log $E/logs/
+cp -r estado $E/estado          # opcional: permite rehacer el reporte después
+ls -R $E | head -30
+```
+
+Queda así:
+
+```
+datos/ensayos/2026-12-03_Estrategia-B-Sola/
+├── reporte/   reporte_2026-12-03_Estrategia-B-Sola_202001-202006.html
+├── output/    churn_202001_B.csv … churn_202006_B.csv
+├── logs/      pipeline_202001.log … pipeline_202006.log
+└── estado/    (opcional) el estado al final del ensayo
+```
+
+El reporte lleva el nombre del ensayo para que se entienda solo si se manda a alguien.
 
 ### Opciones en config.yaml
 
