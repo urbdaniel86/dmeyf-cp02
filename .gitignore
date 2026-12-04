@@ -9,6 +9,7 @@ input/procesados/*.csv
 output/*.csv
 reportes/*
 !reportes/.gitkeep
+exploracion/reporte_calentamiento.html
 
 # Python
 __pycache__/
