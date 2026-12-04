@@ -110,6 +110,24 @@ Solo se deshacen meses de 2020 en adelante (por ejemplo, volver a junio después
 julio a septiembre en clase). Deshacer un mes borra su output (deja de estar procesado).
 Su csv queda en `input/procesados/`: para volver a correrlo, se copia de ahí a `input/`.
 
+### Orden de las pruebas
+
+Para probar el pipeline entero en una máquina, conviene este orden (de lo más rápido a
+lo más largo):
+
+1. **B sola.** Comentar A en `config.yaml` (con `#`), inicializar (~20 min) y correr
+   202001 a 202006 (~4-5 min por mes). Sirve para ver que todo anda de punta a punta.
+2. **Calentar A.** `resetear`, descomentar A e inicializar. B se saltea (por la huella)
+   y solo se entrena A: tarda horas, conviene dejarlo de noche.
+3. **A y B sin competir** (fase 1, `competir: false`). `resetear` y 202001 a 202006: sale
+   un csv por estrategia y el reporte las compara.
+4. **A y B compitiendo** (fase 2, `competir: true`). `resetear` y otra vez 202001 a
+   202006: sale un solo csv, el del campeón. Es como se corre en clase.
+
+Entre 3 y 4 no hace falta repetir inicializar: el calentamiento es el mismo en las dos
+fases. Antes de cada `resetear`, guardar lo que se quiera conservar (`reportes/`,
+`output/` y, para poder rehacer el reporte, `estado/`): `resetear` los borra.
+
 ### Opciones en config.yaml
 
 Las que se tocan seguido:
