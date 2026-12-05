@@ -68,7 +68,8 @@ Estas reglas sostienen todo el diseño. No las cambies sin que el grupo lo decid
    a través de `base_datos.py`. Hoy: **A = H2** (6 meses, congelado, campeón inicial) y
    **B = H3** (4 meses ponderados, reentrenable, retador). Cuándo se reentrena y quién es
    campeón lo decide `pipeline/evaluar.py`, no el modelo.
-9. **`herramientas/`** (`inicializar.py`, `resetear.py`, `preparar_inputs.py`) prepara y opera
+9. **`herramientas/`** (`inicializar.py`, `resetear.py`, `preparar_inputs.py`,
+   `archivar_ensayo.py`) prepara y opera
    el entorno: no es parte del pipeline. `resetear.py` vuelve al snapshot de
    `estado_inicial/`. `inicializar.py` construye ese snapshot con 2019 e incluye el
    calentamiento de nov-19 y dic-19.
@@ -92,8 +93,9 @@ Vocabulario del grupo: la etapa 4 se llama **predecir** (no "scorear"), y sus re
 
 Implementado todo: el pipeline entero (las cinco etapas y `correr_pipeline.py`),
 `inicializar.py`, `preparar_inputs.py`, `resetear.py` y los modelos. `reportar.py` es una
-primera versión (HTML con tablas y gráficos). `exploracion/reporte_calentamiento.py` muestra
-los tests de sep-19 y oct-19 que deja `inicializar.py`.
+primera versión (HTML con tablas y gráficos). `inicializar.py` arma al terminar el reporte
+del calentamiento (`reportes/reporte_init.html`; solo el reporte, con `--solo-reporte`).
+`archivar_ensayo.py` guarda cada ensayo en `datos/ensayos/` antes de resetear.
 
 `correr_pipeline.py` llama a cada etapa como `ejecutar(archivo, bd, cfg)` (validar) o
 `ejecutar(mes, bd, cfg)` (las demás). Si una etapa no tiene `ejecutar`, frena con un STOP.
