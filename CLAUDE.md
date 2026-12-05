@@ -90,9 +90,10 @@ Vocabulario del grupo: la etapa 4 se llama **predecir** (no "scorear"), y sus re
 
 ## En qué estado está el código
 
-Implementado todo menos `herramientas/inicializar.py`, que **solo tiene un docstring**:
-el pipeline entero (las cinco etapas y `correr_pipeline.py`), `preparar_inputs.py`,
-`resetear.py` y los modelos. `reportar.py` es una primera versión (HTML simple).
+Implementado todo: el pipeline entero (las cinco etapas y `correr_pipeline.py`),
+`inicializar.py`, `preparar_inputs.py`, `resetear.py` y los modelos. `reportar.py` es una
+primera versión (HTML con tablas y gráficos). `exploracion/reporte_calentamiento.py` muestra
+los tests de sep-19 y oct-19 que deja `inicializar.py`.
 
 `correr_pipeline.py` llama a cada etapa como `ejecutar(archivo, bd, cfg)` (validar) o
 `ejecutar(mes, bd, cfg)` (las demás). Si una etapa no tiene `ejecutar`, frena con un STOP.
@@ -174,7 +175,11 @@ Las tablas que escribe `inicializar.py` quedan con `mes_corrida` 0: por eso `met
   estrategia: test de sep-19 y de oct-19, y reentreno para predecir nov-19 y dic-19. Se guarda
   por estrategia, con una huella de cada `.py`. No hay corte inicial: nov y dic toman el
   corte de sus tests. El test de oct-19 tiene que reproducir los experimentos:
-  A 292,3 M · AUC 0,9232 · N 4.091; B 290,1 M · AUC 0,9240 · N 4.011.
+  A 292,3 M · AUC 0,9232 · N 4.091; B 290,1 M · AUC 0,9240 · N 4.011. Esos N y ganancias
+  son el **pico** de la curva (`argmax`, con 16 hilos): se comparan con `n_max` y
+  `ganancia_max`, no con el corte por vecinos (`n`, `ganancia_n`), que da un N menor. Cerca
+  del óptimo la curva es muy plana: un cambio chico en los árboles (por ejemplo, otra
+  cantidad de hilos) mueve mucho el N y casi nada la ganancia.
 - **Output.** Todos los clientes del mes, con `probabilidad` y `enviar` (1 a los top N, 0 al
   resto), ordenados por la probabilidad de su estrategia. Pasa por staging y se publica en
   el commit.

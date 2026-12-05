@@ -26,7 +26,11 @@ from pipeline.base_datos import BaseDatos
 
 SALIDA = RAIZ / 'exploracion' / 'reporte_calentamiento.html'
 
-# Valores de los experimentos para el test de oct-19 (docstring de inicializar.py)
+# Valores de los experimentos para el test de oct-19 (docstring de inicializar.py). Ojo: ahí
+# el N es el pico de la curva (argmax, 16 hilos), no el corte por vecinos del pipeline (8
+# hilos). Lo comparable con ellos es el pico del pipeline (n_max, ganancia_max); el corte por
+# vecinos da un N menor y una ganancia apenas más baja, y en esa zona la curva es muy plana:
+# un cambio chico en los árboles mueve mucho el N y casi nada la ganancia
 EXPERIMENTOS = {'A': {'ganancia (M)': 292.3, 'AUC': 0.9232, 'N': 4091},
                 'B': {'ganancia (M)': 290.1, 'AUC': 0.9240, 'N': 4011}}
 
@@ -90,18 +94,25 @@ def _resumen(metricas):
 
 
 def _contra_experimentos(metricas):
-    """El test de oct-19 de cada estrategia al lado de los números de los experimentos."""
-    oct19 = _resumen(metricas)
-    oct19 = oct19[oct19['mes'] == 201910]
+    """El test de oct-19 de cada estrategia al lado de los números de los experimentos.
+
+    Los experimentos informan el pico de la curva: se comparan contra el pico del pipeline
+    (n_max, ganancia_max). El corte por vecinos (N y ganancia en N) va aparte, como
+    referencia: es el que usa el pipeline para enviar.
+    """
+    oct19 = metricas[metricas['mes'] == 201910].sort_values('estrategia')
     filas = []
     for r in oct19.itertuples(index=False):
         exp = EXPERIMENTOS.get(r.estrategia, {})
+        pico = round(r.ganancia_max / 1e6, 1)
         fila = {'estrategia': r.estrategia,
-                'ganancia (M)': r[2], 'exp. ganancia (M)': exp.get('ganancia (M)'),
-                'AUC': r[3], 'exp. AUC': exp.get('AUC'),
-                'N': r[4], 'exp. N': exp.get('N')}
+                'AUC': round(r.auc, 4), 'exp. AUC': exp.get('AUC'),
+                'N pico': int(r.n_max), 'exp. N pico': exp.get('N'),
+                'ganancia pico (M)': pico, 'exp. ganancia pico (M)': exp.get('ganancia (M)')}
         if exp:
-            fila['dif. ganancia (%)'] = round(100 * (r[2] / exp['ganancia (M)'] - 1), 1)
+            fila['dif. ganancia pico (%)'] = round(100 * (pico / exp['ganancia (M)'] - 1), 1)
+        fila['N vecinos'] = int(r.n)
+        fila['ganancia en N vecinos (M)'] = round(r.ganancia_n / 1e6, 1)
         filas.append(fila)
     return pd.DataFrame(filas)
 
