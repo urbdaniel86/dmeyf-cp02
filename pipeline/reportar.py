@@ -6,7 +6,7 @@ nada). Tres bloques:
 - Modelos (con clase, de M-2): AUC y ganancia por modelo, corte elegido y vecinos, campeón.
 - Operación: tiempo por etapa, reentrenamientos.
 
-Primera versión: un HTML simple (reportes/reporte.html, que queda en staging y el
+Primera versión: un HTML simple (reportes/reporte_pipeline.html, que queda en staging y el
 commit publica) con tablas: avisos del mes,
 métricas de cada curva, campeón y envíos, datos, tiempos y reentrenamientos. Más cuatro
 gráficos (matplotlib, metidos en el mismo HTML como SVG): ganancia óptima y real, AUC,
@@ -47,9 +47,10 @@ def ejecutar(mes, bd, cfg):
                ('Reentrenamientos', _bloque_reentrenos(tabla('reentrenos')))]
     cuerpo = '\n'.join(f'<h2>{titulo}</h2>\n{contenido}' for titulo, contenido in bloques)
     # Queda en staging: el commit lo publica en reportes/ recién cuando el mes terminó
-    bd.escribir_salida(mes, 'reportes', 'reporte.html', _PLANTILLA.format(mes=mes, cuerpo=cuerpo))
+    bd.escribir_salida(mes, 'reportes', 'reporte_pipeline.html',
+                       _PLANTILLA.format(mes=mes, cuerpo=cuerpo))
     bd.marcar_etapa(mes, ETAPA)
-    print('    reporte.html (se publica en reportes/ con el commit)', flush=True)
+    print('    reporte_pipeline.html (se publica en reportes/ con el commit)', flush=True)
 
 
 def _tabla(df):
