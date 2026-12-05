@@ -38,9 +38,9 @@ validacion:              # provisorios: a ajustar con el EDA de 2019
 
 campeon:
   competir: true         # true  = fase 2: compiten (R1 + margen) y sale un csv, el del campeón
+                         #         (arranca el de mayor ganancia en el test de oct-19 del calentamiento)
                          #         (lo que pide la consigna: queda así por defecto)
                          # false = fase 1, solo para pruebas: cada estrategia saca su csv, sin campeón
-  inicial: A             # el campeón de ene-20, cuando todavía no hubo ninguno
   margen: 0.04           # a definir: la retadora pasa si supera al campeón por más de esta fracción
 
 corte:
@@ -54,6 +54,6 @@ alertas:
 # (ventana, pesos, hiperparámetros) vive en el .py; sacar una entrada lo desactiva.
 modelos:
   A:
-    descripcion: H2 · 6 meses, congelado (campeón inicial)
+    descripcion: H2 · 6 meses, congelado
   B:
-    descripcion: H3 · 4 meses ponderados por recencia, reentrenable (retador)
+    descripcion: H3 · 4 meses ponderados por recencia, reentrenable

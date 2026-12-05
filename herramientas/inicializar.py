@@ -36,7 +36,8 @@ puede mezclar con meses que ya procesó correr_pipeline.
      y 202002.
    - tabla decisiones: el corte de nov-19 y de dic-19 (campeon = False para todas, origen =
      el test de donde sale el N).
-   El calentamiento es el mismo en fase 1 y en fase 2: nunca hay campeón.
+   El calentamiento es el mismo en fase 1 y en fase 2: nunca hay campeón. En fase 2,
+   evaluar.py arranca con el de mayor ganancia en el test de oct-19 (campeon_inicial).
 5. El calentamiento se guarda por estrategia, con una huella de su .py y de features.py en
    la tabla calentamientos (estrategia, huella_modelo, huella_features). Al volver a
    correr, la que no cambió se saltea, una nueva o modificada se rehace entera, y si
@@ -66,6 +67,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from herramientas.funciones_comunes import (COL_CLASE, COL_CLIENTE, COL_MES, COL_PROB, RAIZ,
                                             armar_entrenamiento, asegurar_dataset, calcular_clase,
+                                            campeon_inicial,
                                             cargar_config, cargar_modelo, medir_predicciones,
                                             ruta, sumar_meses)
 from pipeline import features, reportar
@@ -322,6 +324,10 @@ def reporte_init(bd, cfg):
             metricas[c] = pd.to_numeric(metricas[c], errors='coerce')
 
     oct19 = _contra_experimentos(metricas)
+    inicial, mes_test = campeon_inicial(metricas, list(cfg['modelos']))
+    campeon = (f'Campeón inicial en fase 2: {inicial} (mayor ganancia N ese mes en el test de '
+               f'{mes_test}).' if inicial else 'Sin campeón inicial: no hay tests del calentamiento.')
+    print(f'\n{campeon}')
     print('\nTest de oct-19 contra los experimentos:\n')
     print(oct19.to_string(index=False))
     print('\nTests del calentamiento:\n')
@@ -333,7 +339,7 @@ def reporte_init(bd, cfg):
     # Para el HTML (reportar._tabla redondea todo a 2): la AUC con 3 decimales, y las
     # ganancias (M) y diferencias (%) con 1
     oct19_html, tests_html = _formato_html(oct19), _formato_html(_resumen(metricas))
-    nota = ('<p>Ganancias en millones. <b>pico</b>: el punto más alto de la curva de ganancia, '
+    nota = (f'<p><b>{campeon}</b></p><p>Ganancias en millones. <b>pico</b>: el punto más alto de la curva de ganancia, '
             'sin suavizar; es lo comparable con la "ganancia máxima" de los experimentos. '
             '<b>N ese mes</b>: el corte por vecinos del pipeline (promedio de '
             f'±{cfg["corte"]["ventana_vecinos"]} envíos) sobre la curva del test; es el que usa '

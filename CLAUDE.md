@@ -65,8 +65,8 @@ Estas reglas sostienen todo el diseño. No las cambies sin que el grupo lo decid
    `modelo_a.py` con otra receta más una entrada en `config.yaml`; el pipeline no se toca.
    Los modelos no leen ni escriben archivos: reciben DataFrames y devuelven modelos o
    probabilidades. Los entrenados (`.txt` de LightGBM) se guardan en `modelos/entrenados/`
-   a través de `base_datos.py`. Hoy: **A = H2** (6 meses, congelado, campeón inicial) y
-   **B = H3** (4 meses ponderados, reentrenable, retador). Cuándo se reentrena y quién es
+   a través de `base_datos.py`. Hoy: **A = H2** (6 meses, congelado) y
+   **B = H3** (4 meses ponderados, reentrenable). Cuándo se reentrena y quién es
    campeón lo decide `pipeline/evaluar.py`, no el modelo.
 9. **`herramientas/`** (`inicializar.py`, `resetear.py`, `preparar_inputs.py`,
    `archivar_ensayo.py`) prepara y opera
@@ -84,7 +84,8 @@ Estas reglas sostienen todo el diseño. No las cambies sin que el grupo lo decid
     completo si no está y lo deja en parquet), `cargar_modelo` (`'A'` → `modelos/modelo_a.py`),
     `armar_entrenamiento` (features + clase de varios meses, para entrenar),
     `agregar_avisos` (tabla `avisos`), y las curvas: `curva_ganancia`, `corte_por_vecinos`,
-    `auc` y `medir_predicciones` (todas las métricas de una estrategia en un mes con clase).
+    `auc` y `medir_predicciones` (todas las métricas de una estrategia en un mes con clase),
+    y `campeon_inicial` (la estrategia de mayor ganancia en el último test del calentamiento).
 
 Vocabulario del grupo: la etapa 4 se llama **predecir** (no "scorear"), y sus resultados son
 **predicciones** (no "scores").
@@ -167,7 +168,9 @@ Las tablas que escribe `inicializar.py` quedan con `mes_corrida` 0: por eso `met
   guardan todos los meses: sin eso no hay curvas para compararlas.
 - **Campeón (fase 2): R1 + margen.** Cada mes se mira la curva de M-2: la retadora pasa a
   campeona si su ganancia supera a la del campeón por más del margen (`config.yaml`). Cada
-  estrategia se mide en su propio N, sacado con la regla del corte.
+  estrategia se mide en su propio N, sacado con la regla del corte. El campeón inicial (el
+  primer mes de fase 2, cuando todavía no hubo ninguno) es la estrategia de mayor ganancia
+  en el test de oct-19 del calentamiento; ya no está en `config.yaml`.
 - **Corte.** Sobre la curva de ganancia de M-2 de cada estrategia (probabilidad = promedio de
   las 5 semillas), se promedia cada punto con sus vecinos (±k envíos, `config.yaml`) y N es
   donde ese promedio es máximo.
