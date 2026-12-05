@@ -177,8 +177,17 @@ datos/ensayos/
     └── 1205_02_E-AB_fase1_notas.md
 ```
 
-Los logs se guardan con `tee`, que es de Git Bash: en PowerShell 5.1 el archivo sale en
-otra codificación y los acentos se ven mal. Para guardar también el estado al final del
+Los logs se guardan con `tee`, que es de Git Bash. En PowerShell 5.1, `tee` guarda el
+archivo en otra codificación y los acentos se ven mal; en su lugar (la primera línea, una
+vez por terminal):
+
+```powershell
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+python -u correr_pipeline.py | Tee-Object -Variable salida
+$salida | Out-File -Encoding utf8 datos/pipeline_<yyyymm>.log
+```
+
+Igual para `inicializar.py`, con `datos/inicializar.log`. Para guardar también el estado al final del
 ensayo (permite rehacer el reporte después; ocupa bastante), copiar `estado/` a mano a la
 carpeta del ensayo antes de resetear.
 
@@ -195,7 +204,6 @@ Las que se ajustan con el análisis de 2019 (provisorias):
 
 | Opción | Hoy | Qué es |
 |---|---|---|
-| `campeon.inicial` | `A` | Campeón de arranque en fase 2 |
 | `campeon.margen` | `0.04` | Por cuánto tiene que ganar la retadora para pasar a campeona |
 | `corte.ventana_vecinos` | `200` | El ±k del corte por vecinos |
 | `alertas.caida_ambas` / `caida_meses` | `0.10` / `3` | Alerta "caen las dos" |
@@ -258,7 +266,7 @@ pipeline/
   base_datos.py       único lugar que lee y escribe el estado (staging y commit incluidos)
 
 modelos/
-  modelo_a.py         H2: 6 meses, congelado (campeón inicial)
+  modelo_a.py         H2: 6 meses, congelado
   modelo_b.py         H3: 4 meses ponderados por recencia, reentrenable (retador)
   entrenados/         los modelos entrenados (.txt de LightGBM), no se suben a GitHub
 
@@ -275,5 +283,6 @@ input/  output/  reportes/  estado/  estado_inicial/  datos/
 **Estrategia de modelos:** A (H2) se entrena en `inicializar.py` y queda congelado:
 reentrenarlo tarda ~10 min por semilla y no entra en los 15 minutos. B (H3) es barato y se
 reentrena todos los meses con los 4 meses con clase que terminan en M-2. Las dos predicen
-todos los meses; el campeón cambia si la retadora le gana en la curva de M-2 por más del
-margen de `config.yaml`.
+todos los meses. En fase 2 arranca como campeona la de mayor ganancia en el test de oct-19
+del calentamiento (lo muestra el reporte de `inicializar.py`), y el campeón cambia si la
+retadora le gana en la curva de M-2 por más del margen de `config.yaml`.
