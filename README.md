@@ -158,6 +158,11 @@ completar. Un ensayo del pipeline lleva también el reporte del último ensayo `
 mismas estrategias (otro, con `--desde <ensayo>`). Las estrategias y la fase salen de
 `config.yaml`: archivar antes de cambiarlo.
 
+El número `nn` sale de los ensayos de `datos/ensayos/` de cada máquina: es para el control
+propio de cada uno. Dos integrantes pueden tener un ensayo con el mismo nombre; si se
+comparten o se juntan en un mismo lugar (un Drive, la VM), hay que tenerlo en cuenta, por
+ejemplo agregando quién lo corrió al nombre de la carpeta.
+
 ```
 datos/ensayos/
 ├── 1205_01_E-AB_init/
