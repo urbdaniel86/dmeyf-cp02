@@ -46,8 +46,8 @@ puede mezclar con meses que ya procesó correr_pipeline.
    (bd.guardar_snapshot), incluidos los modelos entrenados.
 7. Reporte del calentamiento: imprime en la terminal los tests de sep-19 y oct-19 de cada
    estrategia, el de oct-19 contra los experimentos, y los envíos de nov-19 y dic-19. Arma
-   reportes/reporte_init.html con las mismas tablas y gráficos que el reporte del pipeline
-   (reusa los bloques de pipeline/reportar.py). Solo lee el estado (las filas de
+   reportes/reporte_init.html con esas tablas, y los gráficos, los envíos y el formato del
+   reporte del pipeline (reusa los bloques de pipeline/reportar.py). Solo lee el estado (las filas de
    inicializar, mes_corrida 0). Si falla, el estado inicial ya quedó guardado: se rehace con
    --solo-reporte. resetear.py borra reportes/, así que después de resetear también.
 
@@ -330,17 +330,17 @@ def reporte_init(bd, cfg):
         print('\nEnvíos de nov-19 y dic-19:\n')
         print(decisiones[['mes', 'estrategia', 'n_envios', 'origen']].to_string(index=False))
 
-    # Para el HTML, la AUC con 4 decimales (reportar._tabla redondea todo a 2)
-    oct19_html = oct19.copy()
-    for c in ('AUC', 'exp. AUC'):
-        oct19_html[c] = oct19_html[c].map(lambda x: '' if pd.isna(x) else f'{x:.4f}')
-    nota = ('<p><b>pico</b>: el punto más alto de la curva de ganancia, sin suavizar; es lo '
-            'comparable con la "ganancia máxima" de los experimentos. <b>vecinos</b>: el corte '
-            f'del pipeline (promedio de ±{cfg["corte"]["ventana_vecinos"]} envíos), el que usa '
-            'el campeón.</p>')
+    # Para el HTML (reportar._tabla redondea todo a 2): la AUC con 3 decimales, y las
+    # ganancias (M) y diferencias (%) con 1
+    oct19_html, tests_html = _formato_html(oct19), _formato_html(_resumen(metricas))
+    nota = ('<p>Ganancias en millones. <b>pico</b>: el punto más alto de la curva de ganancia, '
+            'sin suavizar; es lo comparable con la "ganancia máxima" de los experimentos. '
+            '<b>N ese mes</b>: el corte por vecinos del pipeline (promedio de '
+            f'±{cfg["corte"]["ventana_vecinos"]} envíos) sobre la curva del test; es el que usa '
+            'el campeón y el que se envía dos meses después.</p>')
     bloques = [('Test de oct-19 contra los experimentos', nota + reportar._tabla(oct19_html)),
+               ('Tests del calentamiento', reportar._tabla(tests_html)),
                ('Evolución de los modelos', reportar._bloque_graficos(metricas)),
-               ('Modelos: métricas de cada test', reportar._bloque_modelos(metricas)),
                ('Decisiones: envíos de nov-19 y dic-19', reportar._bloque_decisiones(decisiones)),
                ('Huellas del calentamiento', _bloque_huellas(calentamientos))]
     cuerpo = '\n'.join(f'<h2>{titulo}</h2>\n{contenido}' for titulo, contenido in bloques)
@@ -366,9 +366,9 @@ def _de_inicializar(tabla):
 def _resumen(metricas):
     m = metricas.sort_values(['mes', 'estrategia'])
     return pd.DataFrame({'mes': m['mes'], 'estrategia': m['estrategia'],
-                         'ganancia vecinos (M)': (m['ganancia_n'] / 1e6).round(1),
-                         'N vecinos': m['n'].astype(int),
-                         'ganancia pico (M)': (m['ganancia_max'] / 1e6).round(1),
+                         'ganancia N ese mes (Mes)': (m['ganancia_n'] / 1e6).round(1),
+                         'N ese mes (Mes)': m['n'].astype(int),
+                         'ganancia pico': (m['ganancia_max'] / 1e6).round(1),
                          'N pico': m['n_max'].astype(int),
                          'AUC': m['auc'].round(4)})
 
@@ -388,13 +388,24 @@ def _contra_experimentos(metricas):
         fila = {'estrategia': r.estrategia,
                 'AUC': round(r.auc, 4), 'exp. AUC': exp.get('AUC'),
                 'N pico': int(r.n_max), 'exp. N pico': exp.get('N'),
-                'ganancia pico (M)': pico, 'exp. ganancia pico (M)': exp.get('ganancia (M)')}
+                'ganancia pico': pico, 'exp. ganancia pico': exp.get('ganancia (M)')}
         if exp:
             fila['dif. ganancia pico (%)'] = round(100 * (pico / exp['ganancia (M)'] - 1), 1)
-        fila['N vecinos'] = int(r.n)
-        fila['ganancia en N vecinos (M)'] = round(r.ganancia_n / 1e6, 1)
+        fila['N ese mes (Mes)'] = int(r.n)
+        fila['ganancia N ese mes (Mes)'] = round(r.ganancia_n / 1e6, 1)
         filas.append(fila)
     return pd.DataFrame(filas)
+
+
+def _formato_html(tabla):
+    """Copia de la tabla con los números como texto: AUC con 3 decimales, ganancias
+    (millones) y diferencias (%) con 1."""
+    tabla = tabla.copy()
+    for c in tabla.columns:
+        decimales = 3 if 'AUC' in c else 1 if ('ganancia' in c or '(%)' in c) else None
+        if decimales is not None:
+            tabla[c] = tabla[c].map(lambda x, d=decimales: '' if pd.isna(x) else f'{x:.{d}f}')
+    return tabla
 
 
 def _bloque_huellas(calentamientos):

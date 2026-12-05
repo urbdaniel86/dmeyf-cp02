@@ -9,8 +9,8 @@ nada). Tres bloques:
 Primera versión: un HTML simple (reportes/reporte_pipeline.html, que queda en staging y el
 commit publica) con tablas: avisos del mes,
 métricas de cada curva, campeón y envíos, datos, tiempos y reentrenamientos. Más cuatro
-gráficos (matplotlib, metidos en el mismo HTML como SVG): ganancia óptima y real, AUC,
-N óptimo y enviado, y tiempo por etapa contra el límite. Si un gráfico falla, el reporte
+gráficos (matplotlib, metidos en el mismo HTML como SVG): ganancia con el N ese mes y con
+el N enviado, AUC, N ese mes y N enviado, y tiempo por etapa contra el límite. Si un gráfico falla, el reporte
 sale igual sin él: el reporte no frena el mes. El formato definitivo del dashboard lo
 decide el grupo.
 """
@@ -85,16 +85,16 @@ def _bloque_avisos(avisos, mes):
 # Columnas del bloque de modelos: (columna, título, formato). Cada una sale una vez por
 # estrategia, una al lado de la otra, para comparar A con B en la misma medida
 _MEDIDAS = [('auc', 'AUC', '{:.4f}'),
-            ('n', 'N óptimo', '{:,.0f}'),
-            ('n_usado', 'N enviado', '{:,.0f}'),
-            ('optima', 'ganancia óptima (M)', '{:,.1f}'),
-            ('real', 'ganancia real (M)', '{:,.1f}'),
-            ('perdida', 'pérdida (M)', '{:,.1f}'),
+            ('n', 'N ese mes (Mes)', '{:,.0f}'),
+            ('n_usado', 'N enviado (Mes-2)', '{:,.0f}'),
+            ('optima', 'ganancia N ese mes (Mes)', '{:,.1f}'),
+            ('real', 'ganancia N enviado (Mes-2)', '{:,.1f}'),
+            ('perdida', 'pérdida', '{:,.1f}'),
             ('perdida_pct', 'pérdida (%)', '{:.1f}%')]
 
 
 def _bloque_modelos(metricas):
-    """Una fila por mes de curva: AUC, N óptimo y enviado, ganancia óptima y real, y lo que
+    """Una fila por mes de curva: AUC, N ese mes y N enviado, la ganancia con cada uno, y lo que
     se perdió por cortar con el N de dos meses antes, de cada estrategia."""
     if metricas is None or metricas.empty:
         return '<p>Todavía no hay métricas de modelos (llegan con evaluar.py).</p>'
@@ -108,13 +108,14 @@ def _bloque_modelos(metricas):
         for e in tabla[columna].columns:
             salida[f'{titulo} {e}'] = tabla[columna][e].map(
                 lambda x, f=formato: '' if pd.isna(x) else f.format(x))
-    nota = ('<p>Cada fila es un mes con clase: su curva se mide dos meses después. '
-            '<b>N óptimo</b>: el que elige la regla de vecinos sobre la curva de ese mes. '
-            '<b>N enviado</b>: el que de verdad se mandó ese mes (sale de la curva de dos meses '
-            'antes). <b>ganancia óptima</b>: con el N óptimo; es el techo del modelo y la que '
-            'compara el campeón. <b>ganancia real</b>: con el N enviado. <b>pérdida</b>: lo que '
-            'costó cortar con el N de dos meses antes. Los tests del calentamiento (sep y oct '
-            'de 2019) no tienen ganancia real: esos meses no se mandó nada.</p>')
+    nota = ('<p>Cada fila es un mes con clase: su curva se mide dos meses después. Ganancias '
+            'y pérdida en millones. <b>N ese mes</b>: el de la regla de vecinos sobre la curva '
+            'del propio mes, con su clase (a posteriori); su ganancia es la que compara el '
+            'campeón. <b>N enviado</b>: el que de verdad se mandó ese mes, que es el N ese mes '
+            'de la curva de dos meses antes. <b>pérdida</b>: ganancia N ese mes menos ganancia '
+            'N enviado; puede salir apenas negativa, porque la regla de vecinos no siempre cae '
+            'en el mejor punto. Los tests del calentamiento (sep y oct de 2019) no tienen N '
+            'enviado: esos meses no se mandó nada.</p>')
     return nota + _tabla(salida.reset_index())
 
 
@@ -146,17 +147,20 @@ def _bloque_operacion(tiempos, limite_minutos):
 # ------------------------------------------------------------------------------ gráficos
 
 def _bloque_graficos(metricas):
-    """Ganancia óptima y real, AUC, y N óptimo y enviado, por mes y estrategia."""
+    """Ganancia con el N ese mes y con el N enviado, AUC, y los dos N, por mes y estrategia.
+    (optima y real son los nombres internos de esas dos ganancias.)"""
     if metricas is None or metricas.empty:
         return '<p>Todavía no hay métricas de modelos.</p>'
     m = metricas.drop_duplicates(['mes', 'estrategia'], keep='last').assign(
         optima=lambda d: d['ganancia_n'] / 1e6, real=lambda d: d['ganancia_usada'] / 1e6)
     return '\n'.join([
-        _grafico_seguro(_grafico_lineas, m, [('optima', 'óptima', '-'), ('real', 'real', '--')],
-                        'Ganancia por mes (millones): óptima (línea llena) y real (punteada)'),
+        _grafico_seguro(_grafico_lineas, m,
+                        [('optima', 'N ese mes', '-'), ('real', 'N enviado', '--')],
+                        'Ganancia por mes (millones): N ese mes (línea llena) y N enviado (punteada)'),
         _grafico_seguro(_grafico_lineas, m, [('auc', '', '-')], 'AUC por mes'),
-        _grafico_seguro(_grafico_lineas, m, [('n', 'óptimo', '-'), ('n_usado', 'enviado', '--')],
-                        'Cantidad de envíos: N óptimo (línea llena) y N enviado (punteada)')])
+        _grafico_seguro(_grafico_lineas, m,
+                        [('n', 'N ese mes', '-'), ('n_usado', 'N enviado', '--')],
+                        'Cantidad de envíos: N ese mes (línea llena) y N enviado (punteada)')])
 
 
 def _grafico_seguro(funcion, *args):
@@ -206,7 +210,7 @@ def _a_html(fig, descripcion):
 
 def _grafico_lineas(m, series, titulo):
     """Una línea por estrategia y por serie (columna, etiqueta, estilo de línea). Una serie
-    sin ningún dato (por ejemplo, la ganancia real de los tests del calentamiento) no se
+    sin ningún dato (por ejemplo, la ganancia N enviado de los tests del calentamiento) no se
     dibuja, para que no aparezca en la leyenda."""
     meses = sorted(m['mes'].unique())
     fig, ax = _ejes(titulo)
