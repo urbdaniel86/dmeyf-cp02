@@ -1,4 +1,4 @@
-"""Archiva un ensayo en datos/ensayos/, antes de resetear.
+"""Archiva un ensayo en ensayos/, antes de resetear.
 
 Un ensayo es una prueba: una inicialización sola (--init) o una corrida del pipeline
 (202001 a 202006). Se guarda en la carpeta <MMDD>_<nn>_E-<estrategias>_<fase>, por ejemplo

@@ -96,7 +96,7 @@ Implementado todo: el pipeline entero (las cinco etapas y `correr_pipeline.py`),
 `inicializar.py`, `preparar_inputs.py`, `resetear.py` y los modelos. `reportar.py` es una
 primera versión (HTML con tablas y gráficos). `inicializar.py` arma al terminar el reporte
 del calentamiento (`reportes/reporte_init.html`; solo el reporte, con `--solo-reporte`).
-`archivar_ensayo.py` guarda cada ensayo en `datos/ensayos/` antes de resetear.
+`archivar_ensayo.py` guarda cada ensayo en `ensayos/` antes de resetear.
 
 `correr_pipeline.py` llama a cada etapa como `ejecutar(archivo, bd, cfg)` (validar) o
 `ejecutar(mes, bd, cfg)` (las demás). Si una etapa no tiene `ejecutar`, frena con un STOP.

@@ -13,7 +13,7 @@ rutas:
   dataset_parquet: datos/competencia_02_crudo.parquet   # se arma una sola vez a partir del csv.gz
   inputs_prueba: datos/inputs_prueba
   logs: datos              # los logs de cada corrida (tee) quedan acá hasta archivarlos
-  ensayos: datos/ensayos   # ensayos archivados (archivar_ensayo.py); resetear no los toca
+  ensayos: ensayos         # ensayos archivados (archivar_ensayo.py); resetear no los toca
 
 url_dataset: https://storage.googleapis.com/open-courses/dmeyf2026-9c6f/competencia_02_crudo.csv.gz
 

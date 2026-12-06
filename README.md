@@ -150,7 +150,7 @@ python herramientas/archivar_ensayo.py            # después de correr el pipeli
 python herramientas/archivar_ensayo.py --probar   # muestra qué haría, sin hacerlo
 ```
 
-Crea `datos/ensayos/<MMDD>_<nn>_E-<estrategias>_<fase>/` (fase: `fase1`, `fase2` o
+Crea `ensayos/<MMDD>_<nn>_E-<estrategias>_<fase>/` (fase: `fase1`, `fase2` o
 `init`; nn: número del ensayo en el día) y cada archivo lleva ese nombre como prefijo, para
 que se entienda solo si se manda a alguien. Copia los reportes y los outputs, mueve los
 logs (`datos/inicializar.log`, `datos/pipeline_<yyyymm>.log`) y deja un `notas.md` para
@@ -158,13 +158,13 @@ completar. Un ensayo del pipeline lleva también el reporte del último ensayo `
 mismas estrategias (otro, con `--desde <ensayo>`). Las estrategias y la fase salen de
 `config.yaml`: archivar antes de cambiarlo.
 
-El número `nn` sale de los ensayos de `datos/ensayos/` de cada máquina: es para el control
+El número `nn` sale de los ensayos de `ensayos/` de cada máquina: es para el control
 propio de cada uno. Dos integrantes pueden tener un ensayo con el mismo nombre; si se
 comparten o se juntan en un mismo lugar (un Drive, la VM), hay que tenerlo en cuenta, por
 ejemplo agregando quién lo corrió al nombre de la carpeta.
 
 ```
-datos/ensayos/
+ensayos/
 ├── 1205_01_E-AB_init/
 │   ├── reporte/  1205_01_E-AB_init_reporte.html
 │   ├── logs/     1205_01_E-AB_init.log
@@ -253,7 +253,7 @@ herramientas/         preparar y operar el entorno, más las funciones comunes
   inicializar.py      estado inicial con 2019 (una vez)
   resetear.py         vuelve al estado inicial (cada vez que se quiere empezar de nuevo)
   preparar_inputs.py  archivos de ensayo 202001-202006 (una vez)
-  archivar_ensayo.py  guarda un ensayo en datos/ensayos/ (antes de resetear)
+  archivar_ensayo.py  guarda un ensayo en ensayos/ (antes de resetear)
   funciones_comunes.py  lo que usan varios archivos (por ejemplo, sumar_meses): se importa, no se copia
 
 pipeline/
@@ -267,10 +267,11 @@ pipeline/
 
 modelos/
   modelo_a.py         H2: 6 meses, congelado
-  modelo_b.py         H3: 4 meses ponderados por recencia, reentrenable (retador)
+  modelo_b.py         H3: 4 meses ponderados por recencia, reentrenable
   entrenados/         los modelos entrenados (.txt de LightGBM), no se suben a GitHub
 
 exploracion/          pruebas del grupo, solo con datos 2019; lo que funciona pasa a pipeline/
+ensayos/              ensayos archivados (archivar_ensayo.py); no se suben a GitHub
 
 input/  output/  reportes/  estado/  estado_inicial/  datos/
 ```
