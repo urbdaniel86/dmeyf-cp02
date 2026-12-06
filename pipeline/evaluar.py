@@ -16,8 +16,9 @@ Guarda métricas, decisiones y modelos nuevos en staging.
 
 Fase 1 y fase 2 son dos maneras de correr el pipeline entero, no momentos de una
 corrida (config: campeon.competir). En el calentamiento de inicializar.py (nov-19 y
-dic-19) nunca hay campeón. En fase 2, si no hay campeón anterior, arranca
-campeon.inicial (config).
+dic-19) nunca hay campeón. En fase 2, si no hay campeón anterior, arranca el campeón
+inicial: la estrategia de mayor ganancia en el último test del calentamiento (oct-19),
+con campeon_inicial (funciones_comunes).
 
 Lo que lee:
 - predicciones/<M-2>.parquet: numero_de_cliente, estrategia, probabilidad (lo escribe
@@ -36,8 +37,8 @@ import time
 import pandas as pd
 
 from herramientas.funciones_comunes import (COL_CLASE, COL_CLIENTE, COL_MES, FrenoDePipeline,
-                                            agregar_avisos, armar_entrenamiento, cargar_modelo,
-                                            medir_predicciones, sumar_meses)
+                                            agregar_avisos, armar_entrenamiento, campeon_inicial,
+                                            cargar_modelo, medir_predicciones, sumar_meses)
 
 ETAPA = 'evaluar'
 
@@ -59,7 +60,7 @@ def ejecutar(mes, bd, cfg):
 
     # 2. Campeón: solo en fase 2. En fase 1 no compiten y ninguna es campeona
     if cfg['campeon']['competir']:
-        anterior = _campeon_anterior(decisiones_previas, cfg)
+        anterior = _campeon_anterior(decisiones_previas, bd.leer_tabla('metricas'), estrategias)
         campeon, motivo = elegir_campeon(anterior, metricas, estrategias, cfg['campeon']['margen'])
     else:
         campeon, motivo = None, 'fase 1: no compiten'
@@ -130,13 +131,18 @@ def _n_de(decisiones, mes, estrategia):
     return int(fila['n_envios'].iloc[-1]) if len(fila) else None
 
 
-def _campeon_anterior(decisiones, cfg):
-    """El campeón de la última corrida; si nunca hubo, campeon.inicial del config."""
+def _campeon_anterior(decisiones, metricas, estrategias):
+    """El campeón de la última corrida; si nunca hubo, el campeón inicial: el de mayor
+    ganancia en el último test del calentamiento."""
     if decisiones is not None and 'campeon' in decisiones and decisiones['campeon'].fillna(False).astype(bool).any():
         decisiones = decisiones.assign(campeon=decisiones['campeon'].fillna(False).astype(bool))
         con_campeon = decisiones[decisiones['campeon']]
         return con_campeon.loc[con_campeon['mes'].idxmax(), 'estrategia']
-    return cfg['campeon']['inicial']
+    inicial, _ = campeon_inicial(metricas, estrategias)
+    if inicial is None:
+        raise FrenoDePipeline('No hay métricas del calentamiento para elegir el campeón inicial: '
+                              'falta correr herramientas/inicializar.py')
+    return inicial
 
 
 def elegir_campeon(anterior, metricas, estrategias, margen):

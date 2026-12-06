@@ -211,3 +211,20 @@ def medir_predicciones(df, cfg, n_usado=None):
     return {'auc': auc(df), 'n': n, 'ganancia_n': float(ganancia_n),
             'n_max': pico + 1, 'ganancia_max': float(curva[pico]),
             'n_usado': usado, 'ganancia_usada': float(curva[usado - 1]) if usado else np.nan}
+
+
+def campeon_inicial(metricas, estrategias):
+    """El campeón con que arranca la fase 2: la estrategia activa con mayor ganancia_n en el
+    último test del calentamiento (las métricas que dejó inicializar.py, mes_corrida 0; hoy,
+    oct-19). Devuelve (estrategia, mes del test), o (None, None) si no hay calentamiento.
+
+    La usan evaluar.py (el primer mes de fase 2) y el reporte de inicializar.py.
+    """
+    if metricas is None or metricas.empty:
+        return None, None
+    m = metricas[(metricas['mes_corrida'] == 0) & metricas['estrategia'].isin(estrategias)]
+    if m.empty:
+        return None, None
+    ultimo = m[m['mes'] == m['mes'].max()].drop_duplicates('estrategia', keep='last')
+    fila = ultimo.loc[pd.to_numeric(ultimo['ganancia_n']).idxmax()]
+    return fila['estrategia'], int(fila['mes'])

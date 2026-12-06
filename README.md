@@ -63,7 +63,8 @@ conda activate dmeyf-cp02
 los modelos). Construye el estado inicial con 2019 y lo guarda como snapshot.
 
 ```bash
-python herramientas/inicializar.py
+python -u herramientas/inicializar.py 2>&1 | tee datos/inicializar.log
+python herramientas/archivar_ensayo.py --init     # opcional: guarda este calentamiento
 ```
 
 - **Tiempo:** A tarda ~2 h 20 min (4 entrenamientos de 23 a 46 min, con 8 hilos, en la
@@ -73,10 +74,11 @@ python herramientas/inicializar.py
 - **Memoria:** necesita todo 2019 junto para armar la referencia (~2,5 GB, con picos de ~5 GB).
 - **Si se corta:** se vuelve a correr. Lo terminado se saltea (cada estrategia tiene una
   huella de su `.py` y de `features.py`); la estrategia que quedó a medias se rehace entera.
-- **Ver los números:** `python exploracion/reporte_calentamiento.py` muestra los tests de
-  sep-19 y oct-19 de cada estrategia contra los de los experimentos, y los envíos de nov-19
-  y dic-19. Solo lee el estado; deja `exploracion/reporte_calentamiento.html` (no se sube
-  a GitHub).
+- **Ver los números:** al terminar, muestra los tests de sep-19 y oct-19 de cada estrategia
+  contra los de los experimentos, y los envíos de nov-19 y dic-19, y deja
+  `reportes/reporte_init.html`. Para rehacer solo el reporte (por ejemplo, después de
+  `resetear`, que borra `reportes/`): `python herramientas/inicializar.py --solo-reporte`.
+  Solo lee el estado.
 
 **Paso 3. Armar los archivos de 202001 a 202006** (una vez)
 
@@ -93,14 +95,14 @@ orden, antes de la clase: la cátedra trae 202007 a 202009 y el pipeline espera 
 
 ```bash
 cp datos/inputs_prueba/<yyyymm>.csv input/
-python correr_pipeline.py
+python -u correr_pipeline.py 2>&1 | tee datos/pipeline_<yyyymm>.log
 ```
 
 En clase, en lugar de `datos/inputs_prueba` va la carpeta donde dejes los archivos de la cátedra.
 
 - `output/`: en fase 1, `churn_<yyyymm>_A.csv` y `churn_<yyyymm>_B.csv`; en fase 2,
   `churn_<yyyymm>.csv`.
-- `reportes/reporte.html`: el reporte acumulativo (se abre en el navegador).
+- `reportes/reporte_pipeline.html`: el reporte acumulativo (se abre en el navegador).
 - Al terminar, el csv del mes pasa a `input/procesados/`.
 
 **Paso 5. Volver a empezar** (sin repetir inicializar)
@@ -109,6 +111,7 @@ Antes, guardar el ensayo (ver "Guardar un ensayo", abajo): `resetear` borra el e
 outputs y el reporte.
 
 ```bash
+python herramientas/archivar_ensayo.py             # antes de resetear: guarda el ensayo
 python herramientas/resetear.py                    # vuelve al final de inicializar
 python herramientas/resetear.py --deshacer         # deshace solo el último mes
 python herramientas/resetear.py --hasta <yyyymm>   # deshace hasta que el último sea ese mes
@@ -133,43 +136,60 @@ lo más largo):
    202006: sale un solo csv, el del campeón. Es como se corre en clase.
 
 Entre 3 y 4 no hace falta repetir inicializar: el calentamiento es el mismo en las dos
-fases. Antes de cada `resetear`, guardar el ensayo (abajo): `resetear` borra `estado/`,
-`output/` y `reportes/`.
+fases. Antes de cada `resetear`, guardar el ensayo con `archivar_ensayo.py` (abajo):
+`resetear` borra `estado/`, `output/` y `reportes/`.
 
 ### Guardar un ensayo (antes de resetear)
 
 **Siempre antes del `resetear`**: `resetear` borra `estado/`, `output/` y `reportes/`, y
-lo que no se copió se pierde. Al terminar un ensayo se copia a `datos/ensayos/` (que no
-sube a GitHub). Conviene correr los meses guardando el log de cada uno:
+lo que no se archivó se pierde. Al terminar cada ensayo:
 
 ```bash
-python -u correr_pipeline.py 2>&1 | tee datos/pipeline_<yyyymm>.log
+python herramientas/archivar_ensayo.py --init     # después de una inicialización
+python herramientas/archivar_ensayo.py            # después de correr el pipeline
+python herramientas/archivar_ensayo.py --probar   # muestra qué haría, sin hacerlo
 ```
 
-Y al final (cambiando la fecha y el nombre del ensayo en las dos primeras líneas):
+Crea `datos/ensayos/<MMDD>_<nn>_E-<estrategias>_<fase>/` (fase: `fase1`, `fase2` o
+`init`; nn: número del ensayo en el día) y cada archivo lleva ese nombre como prefijo, para
+que se entienda solo si se manda a alguien. Copia los reportes y los outputs, mueve los
+logs (`datos/inicializar.log`, `datos/pipeline_<yyyymm>.log`) y deja un `notas.md` para
+completar. Un ensayo del pipeline lleva también el reporte del último ensayo `init` con las
+mismas estrategias (otro, con `--desde <ensayo>`). Las estrategias y la fase salen de
+`config.yaml`: archivar antes de cambiarlo.
 
-```bash
-N=2026-12-03_Estrategia-B-Sola
-E=datos/ensayos/$N
-mkdir -p $E/reporte $E/output $E/logs
-cp reportes/reporte.html $E/reporte/reporte_${N}_202001-202006.html
-cp output/*.csv $E/output/
-mv datos/pipeline_2020*.log $E/logs/
-cp -r estado $E/estado          # opcional: permite rehacer el reporte después
-ls -R $E | head -30
-```
-
-Queda así:
+El número `nn` sale de los ensayos de `datos/ensayos/` de cada máquina: es para el control
+propio de cada uno. Dos integrantes pueden tener un ensayo con el mismo nombre; si se
+comparten o se juntan en un mismo lugar (un Drive, la VM), hay que tenerlo en cuenta, por
+ejemplo agregando quién lo corrió al nombre de la carpeta.
 
 ```
-datos/ensayos/2026-12-03_Estrategia-B-Sola/
-├── reporte/   reporte_2026-12-03_Estrategia-B-Sola_202001-202006.html
-├── output/    churn_202001_B.csv … churn_202006_B.csv
-├── logs/      pipeline_202001.log … pipeline_202006.log
-└── estado/    (opcional) el estado al final del ensayo
+datos/ensayos/
+├── 1205_01_E-AB_init/
+│   ├── reporte/  1205_01_E-AB_init_reporte.html
+│   ├── logs/     1205_01_E-AB_init.log
+│   └── 1205_01_E-AB_init_notas.md
+└── 1205_02_E-AB_fase1/
+    ├── reporte/  1205_01_E-AB_init_reporte.html      (el calentamiento del que partió)
+    │             1205_02_E-AB_fase1_reporte_pipeline.html
+    ├── output/   1205_02_E-AB_fase1_churn_202001_A.csv …
+    ├── logs/     1205_02_E-AB_fase1_pipeline_202001.log …
+    └── 1205_02_E-AB_fase1_notas.md
 ```
 
-El reporte lleva el nombre del ensayo para que se entienda solo si se manda a alguien.
+Los logs se guardan con `tee`, que es de Git Bash. En PowerShell 5.1, `tee` guarda el
+archivo en otra codificación y los acentos se ven mal; en su lugar (la primera línea, una
+vez por terminal):
+
+```powershell
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+python -u correr_pipeline.py | Tee-Object -Variable salida
+$salida | Out-File -Encoding utf8 datos/pipeline_<yyyymm>.log
+```
+
+Igual para `inicializar.py`, con `datos/inicializar.log`. Para guardar también el estado al final del
+ensayo (permite rehacer el reporte después; ocupa bastante), copiar `estado/` a mano a la
+carpeta del ensayo antes de resetear.
 
 ### Opciones en config.yaml
 
@@ -184,7 +204,6 @@ Las que se ajustan con el análisis de 2019 (provisorias):
 
 | Opción | Hoy | Qué es |
 |---|---|---|
-| `campeon.inicial` | `A` | Campeón de arranque en fase 2 |
 | `campeon.margen` | `0.04` | Por cuánto tiene que ganar la retadora para pasar a campeona |
 | `corte.ventana_vecinos` | `200` | El ±k del corte por vecinos |
 | `alertas.caida_ambas` / `caida_meses` | `0.10` / `3` | Alerta "caen las dos" |
@@ -234,6 +253,7 @@ herramientas/         preparar y operar el entorno, más las funciones comunes
   inicializar.py      estado inicial con 2019 (una vez)
   resetear.py         vuelve al estado inicial (cada vez que se quiere empezar de nuevo)
   preparar_inputs.py  archivos de ensayo 202001-202006 (una vez)
+  archivar_ensayo.py  guarda un ensayo en datos/ensayos/ (antes de resetear)
   funciones_comunes.py  lo que usan varios archivos (por ejemplo, sumar_meses): se importa, no se copia
 
 pipeline/
@@ -246,12 +266,11 @@ pipeline/
   base_datos.py       único lugar que lee y escribe el estado (staging y commit incluidos)
 
 modelos/
-  modelo_a.py         H2: 6 meses, congelado (campeón inicial)
+  modelo_a.py         H2: 6 meses, congelado
   modelo_b.py         H3: 4 meses ponderados por recencia, reentrenable (retador)
   entrenados/         los modelos entrenados (.txt de LightGBM), no se suben a GitHub
 
 exploracion/          pruebas del grupo, solo con datos 2019; lo que funciona pasa a pipeline/
-  reporte_calentamiento.py  los tests de sep-19 y oct-19 de A y B, después de inicializar
 
 input/  output/  reportes/  estado/  estado_inicial/  datos/
 ```
@@ -264,5 +283,6 @@ input/  output/  reportes/  estado/  estado_inicial/  datos/
 **Estrategia de modelos:** A (H2) se entrena en `inicializar.py` y queda congelado:
 reentrenarlo tarda ~10 min por semilla y no entra en los 15 minutos. B (H3) es barato y se
 reentrena todos los meses con los 4 meses con clase que terminan en M-2. Las dos predicen
-todos los meses; el campeón cambia si la retadora le gana en la curva de M-2 por más del
-margen de `config.yaml`.
+todos los meses. En fase 2 arranca como campeona la de mayor ganancia en el test de oct-19
+del calentamiento (lo muestra el reporte de `inicializar.py`), y el campeón cambia si la
+retadora le gana en la curva de M-2 por más del margen de `config.yaml`.
