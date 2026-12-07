@@ -1,13 +1,9 @@
-"""Modelo B: H3 de los experimentos colaborativos. Es el retador.
+"""Modelo B: H3.
 
 LightGBM entrenado con los 4 meses con clase que terminan en M-2, ponderados por
 recencia: el mes k de 4 pesa k/4 (el más viejo 0.25, el último 1). Es barato de
-reentrenar (~0.7 min por semilla con 16 hilos), así que es el modelo que el pipeline
-puede reentrenar dentro de los 15 minutos por mes. Cuándo se reentrena y cuándo pasa a
-ser campeón lo decide pipeline/evaluar.py, no este archivo.
-
-Resultado en los experimentos (train 201905-201908, test 201910): AUC 0.9240 +- 0.0004
-con 5 semillas, ganancia máxima 290,1 M estimulando a 4.011 clientes.
+reentrenar, así que el pipeline lo puede reentrenar dentro de los 15 minutos por mes.
+Cuándo se reentrena y cuándo pasa a ser campeón lo decide pipeline/evaluar.py.
 
 Misma forma que modelo_a.py (ver ahí).
 """
@@ -34,9 +30,9 @@ COLS_PROHIBIDAS = {'numero_de_cliente', 'foto_mes', 'clase_ternaria'}
 SEMILLA = 100019
 SEMILLAS = 5                # se promedia la probabilidad de las 5
 
-# Hiperparámetros de Optuna en el experimento H3 (con 201903-201906 ponderados, validando
-# en 201908). num_iterations es la que eligió el early stopping. num_threads fijo: con otra
-# cantidad de hilos los árboles pueden no salir idénticos; 8 es lo que tiene la VM
+# Hiperparámetros de Optuna (con 201903-201906 ponderados, validando en 201908).
+# num_iterations es la que eligió el early stopping. num_threads fijo: con otra cantidad de
+# hilos los árboles pueden no salir idénticos
 PARAMS = {
     'objective': 'binary', 'metric': 'auc', 'verbose': -1,
     'bagging_freq': 1, 'deterministic': True, 'force_row_wise': True, 'num_threads': 8,
@@ -74,8 +70,8 @@ def entrenar(df):
         peso_de_mes = {m: (i + 1) / len(meses) for i, m in enumerate(meses)}
         pesos = df['foto_mes'].map(peso_de_mes).to_numpy(dtype=np.float32)
 
-    # El binning se arma con la primera semilla, como en los experimentos: LightGBM
-    # muestrea filas con esa semilla para armar los bins
+    # El binning se arma con la primera semilla: LightGBM muestrea filas con esa semilla
+    # para armar los bins
     datos = lgb.Dataset(X, y, weight=pesos, feature_name=features, free_raw_data=False,
                         params={**PARAMS, 'seed': SEMILLA})
     return [lgb.train({**PARAMS, 'seed': SEMILLA + i}, datos) for i in range(SEMILLAS)]
