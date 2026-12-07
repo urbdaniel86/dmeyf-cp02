@@ -125,8 +125,13 @@ python herramientas/archivar_ensayo.py             # opcional: guarda el ensayo 
 python herramientas/resetear.py                    # vuelve al final de inicializar
 python herramientas/resetear.py --deshacer         # deshace solo el último mes
 python herramientas/resetear.py --hasta <yyyymm>   # deshace hasta que el último sea ese mes
-python herramientas/resetear.py --si               # sin preguntar (vale con cualquiera de los tres)
+python herramientas/resetear.py --desde-cero       # borra también estado_inicial/: hay que volver a inicializar
+python herramientas/resetear.py --si               # sin preguntar (vale con cualquiera de los cuatro)
 ```
+
+`--desde-cero` hace falta cuando cambia algo que `inicializar` no detecta solo (su huella
+mira el `.py` de cada modelo y `features.py`): `inicializar.py`, `funciones_comunes.py` o
+`config.yaml`. No toca `datos/`.
 
 `resetear` solo deshace meses de 2020 en adelante (por ejemplo, volver a junio después de
 correr julio a septiembre en clase). Deshacer un mes borra su output y su csv de
