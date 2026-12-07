@@ -5,7 +5,9 @@ escribe directo en la base (corrida=None).
 0. Baja el dataset si no está y lo pasa a parquet, una sola vez (asegurar_dataset).
 1. Carga 201901-201912 en la base (crudo), con el mismo formato que validar.py les da a los
    meses de 2020; si no, las features de los dos años no coinciden. Guarda la referencia
-   de 2019.
+   de 2019 y, contra ella, neutraliza (NA) las variables rotas de cada mes, con el mismo
+   detector que el pipeline usa con 2020 (validar._chequear_variables). Cuáles fueron se
+   imprime (queda en el log de la corrida); no va a la tabla validacion.
 2. Clase de 201901-201910 (la de nov y dic llega con 202001 y 202002).
 3. Features de 201901-201912.
 4. Calentamiento de cada estrategia activa, siempre con 2 meses entre train y el mes que
@@ -33,6 +35,7 @@ import time
 from pathlib import Path
 
 import duckdb
+import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -43,7 +46,7 @@ from herramientas.funciones_comunes import (COL_CLASE, COL_CLIENTE, COL_MES, COL
                                             ruta, sumar_meses)
 from pipeline import features, reportar
 from pipeline.base_datos import BaseDatos
-from pipeline.validar import construir_referencia
+from pipeline.validar import _chequear_variables, construir_referencia
 
 
 def main():
@@ -130,7 +133,8 @@ def _datos_listos(bd, meses):
 
 
 def cargar_2019(bd, cfg, meses):
-    """Pasos 0 a 2: dataset, crudo de cada mes, referencia de 2019 y clase.
+    """Pasos 0 a 2: dataset, referencia de 2019, crudo de cada mes (con sus variables rotas
+    neutralizadas) y clase.
 
     Para la referencia hace falta todo 2019 junto en memoria (~2,5 GB, con picos de ~5 GB).
     """
@@ -144,14 +148,30 @@ def cargar_2019(bd, cfg, meses):
         # ORDER BY: duckdb no garantiza el orden, y LightGBM depende de él
         crudo = formatear(con.execute(f'SELECT * FROM desarrollo WHERE {COL_MES} = {m} '
                                       f'ORDER BY {COL_CLIENTE}').df(), m)
-        bd.escribir_mes('crudo', m, crudo)
         partes.append(crudo)
         clientes[m] = crudo[COL_CLIENTE]
-        print(f'  crudo {m}: {len(crudo):,} clientes')
     con.close()
 
-    bd.guardar_referencia(construir_referencia(pd.concat(partes, ignore_index=True),
-                                               cfg['validacion']['psi_bins']))
+    # La referencia va antes de escribir el crudo: para saber si una variable está rota en
+    # un mes hay que compararla con todo el año. Se arma con 2019 como viene, sin neutralizar
+    # (las medianas de construir_referencia aguantan un mes roto)
+    referencia = construir_referencia(pd.concat(partes, ignore_index=True),
+                                      cfg['validacion']['psi_bins'])
+    bd.guardar_referencia(referencia)
+
+    for m, crudo in zip(meses, partes):
+        # Las variables rotas del mes pasan a NA antes de escribir el crudo, con el detector
+        # que validar.py usa con los meses de 2020: así los lags y deltas de 2019 tampoco
+        # heredan ceros falsos. Del detector se usa solo lo que marca para neutralizar (el
+        # drift, que en 2020 solo se registra, acá no se guarda)
+        hallazgos = []
+        _chequear_variables(crudo, referencia, cfg['validacion'], hallazgos)
+        rotas = [h for h in hallazgos if h['neutralizar']]
+        crudo[[h['variable'] for h in rotas]] = np.nan
+        bd.escribir_mes('crudo', m, crudo)
+        print(f'  crudo {m}: {len(crudo):,} clientes · {len(rotas)} variables neutralizadas')
+        for h in rotas:
+            print(f'    {h["variable"]}: {h["detalle"]}')
     del partes
 
     # Clase de cada mes con dos meses posteriores (201901 a 201910)

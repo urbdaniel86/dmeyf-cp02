@@ -41,6 +41,50 @@ reescribe.
 | Alerta | Variable rota, columna faltante, tipo incorrecto, caída fuerte de clientes | Pone NA, lo registra y sigue |
 | Info | Drift moderado, columna nueva | Solo lo registra |
 
+## 2019 también se neutraliza
+
+Antes, las variables rotas pasaban a NA solo en los meses de 2020 (etapas 1 y 2), y 2019
+entraba como venía. Pero 2019 también trae meses con variables rotas: por ejemplo,
+`mrentabilidad` vale 0 para todos los clientes en mayo y en octubre. Ese cero entraba al
+entrenamiento como un dato real, y los lags y deltas de los dos meses siguientes lo
+heredaban.
+
+Ahora `herramientas/inicializar.py` trata a 2019 igual que el pipeline trata a 2020:
+
+- **Cómo.** Arma la referencia de 2019 con los datos como vienen (igual que antes: la
+  referencia no cambia, así que la validación de 2020 da lo mismo). Después pasa cada mes
+  de 2019 por `validar._chequear_variables`, el mismo detector y los mismos umbrales
+  (`validacion`, en `config.yaml`) que usa el pipeline con 2020, y pone en NA las variables
+  que marca para neutralizar, antes de guardar el crudo y de calcular las features.
+- **Dónde se ve.** En la salida de `inicializar.py` (`datos/inicializar.log`): por mes,
+  cuántas variables neutralizó y un renglón por variable con el motivo. No va a la tabla
+  `validacion` ni al reporte, que siguen siendo de los meses de 2020.
+- **Para aplicarlo** hay que rehacer el estado inicial: `resetear.py --desde-cero` y volver
+  a correr `inicializar.py`. Con un estado inicial ya armado, `inicializar` saltea la carga
+  de 2019 y el crudo queda sin neutralizar.
+
+Qué se espera que neutralice (medido aparte, con la misma regla, sobre una copia del dataset
+de la competencia; **falta confirmarlo con el log de una corrida**):
+
+| Mes | Variables que pasan de 0 a NA |
+|---|---|
+| 201904 | `ctarjeta_visa_debitos_automaticos`, `mttarjeta_visa_debitos_automaticos` |
+| 201905 | `mrentabilidad`, `mrentabilidad_annual`, `mcomisiones`, `mactivos_margen`, `mpasivos_margen`, `ccomisiones_otras`, `mcomisiones_otras` |
+| 201910 | las siete de mayo, más `ctarjeta_visa_descuentos`, `mtarjeta_visa_descuentos` y `chomebanking_transacciones` |
+
+- De enero a junio el detector también marca `tmobile_app` y `cmobile_app_trx`, que en esos
+  meses ya son todo NA: aparecen en el log, pero no cambia nada.
+- En octubre hay cuatro variables en cero que **no** marca (`ccajeros_propios_descuentos`,
+  `mcajeros_propios_descuentos`, `ctarjeta_master_descuentos`, `mtarjeta_master_descuentos`):
+  en 2019 valen cero para más del 95% de los clientes (`vacia_en_2019`), y con esa regla
+  tampoco se marcarían en 2020. Quedan como están.
+
+Qué cambia después: las features de 2019 (la variable en el mes roto, y sus lags y deltas en
+los dos meses siguientes) y, con ellas, todos los entrenamientos del calentamiento. Se mueven
+los tests de sep-19 y oct-19 y los modelos que quedan vigentes para 2020, y puede cambiar el
+campeón inicial. El margen del campeón (4%) se calibró con 2019: conviene revisar si se
+mantiene con 2019 neutralizado.
+
 ## Cómo se corre
 
 Instalación, una sola vez:
@@ -70,6 +114,8 @@ python -u herramientas/inicializar.py 2>&1 | tee datos/inicializar.log
 ```
 
 - Tarda horas (A es la más lenta). La primera vez también baja el dataset (~700 MB).
+- Al cargar 2019 neutraliza sus variables rotas y dice cuáles (ver "2019 también se
+  neutraliza").
 - Si se corta, se vuelve a correr: lo terminado se saltea. Al terminar deja
   `reportes/reporte_pipeline.html` desde sep-19, el mismo reporte que después completa
   cada mes del pipeline (para rehacerlo con lo que haya en el estado: `--solo-reporte`).
