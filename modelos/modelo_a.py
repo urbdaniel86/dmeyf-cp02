@@ -39,10 +39,11 @@ SEMILLAS = 5                # se promedia la probabilidad de las 5
 
 # Hiperparámetros de Optuna (con 201901-201906, validando en 201908). num_iterations es la
 # que eligió el early stopping. num_threads fijo: con otra cantidad de hilos los árboles
-# pueden no salir idénticos
+# pueden no salir idénticos. 16 son los núcleos físicos de la VM (32 vCPU): en la VM, 16
+# fue lo más rápido y 32 tardó un 43 % más
 PARAMS = {
     'objective': 'binary', 'metric': 'auc', 'verbose': -1,
-    'bagging_freq': 1, 'deterministic': True, 'force_row_wise': True, 'num_threads': 8,
+    'bagging_freq': 1, 'deterministic': True, 'force_row_wise': True, 'num_threads': 16,
     'num_leaves': 160,
     'learning_rate': 0.014598075485882787,
     'min_data_in_leaf': 3063,

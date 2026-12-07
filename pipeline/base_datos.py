@@ -349,12 +349,22 @@ class BaseDatos:
                                     'falta correr herramientas/inicializar.py')
         shutil.rmtree(self.estado, ignore_errors=True)
         shutil.copytree(self.estado_inicial / 'estado', self.estado)
+        self._vaciar_modelos()
+        shutil.copytree(self.estado_inicial / 'modelos', self.modelos, dirs_exist_ok=True)
+
+    def borrar_todo(self):
+        """Solo resetear.py --desde-cero: borra el estado (staging incluido), los modelos
+        entrenados y el snapshot de estado_inicial/. Después hay que correr inicializar.py."""
+        shutil.rmtree(self.estado, ignore_errors=True)
+        self._vaciar_modelos()
+        shutil.rmtree(self.estado_inicial, ignore_errors=True)
+
+    def _vaciar_modelos(self):
         # modelos/entrenados/.gitkeep está en git: se vacía la carpeta sin borrarla
         self.modelos.mkdir(parents=True, exist_ok=True)
         for p in self.modelos.iterdir():
             if p.name != '.gitkeep':
                 shutil.rmtree(p) if p.is_dir() else p.unlink()
-        shutil.copytree(self.estado_inicial / 'modelos', self.modelos, dirs_exist_ok=True)
 
     def _agregar_a_tabla_base(self, nombre, df, corrida):
         # Saca lo que un commit anterior de la misma corrida haya dejado: así repetir el
