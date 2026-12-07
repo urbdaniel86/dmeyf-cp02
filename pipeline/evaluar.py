@@ -1,36 +1,14 @@
 """Etapa 3. EVALUAR M-2 Y DECIDIR.
 
-1. Compara las predicciones que cada estrategia emitió para M-2 con la clase real de M-2:
-   curva de ganancia, AUC, corte N y ganancia en ese N. Se saltea si todavía no hay
-   predicciones de M-2.
-2. Campeón, solo en fase 2 (config: campeon.competir = true): R1 + margen. La retadora
-   pasa a campeona si su ganancia en su N supera a la del campeón en su N por más del
-   margen (config: campeon.margen). En fase 1 (competir = false) no hay campeón: cada
-   estrategia sigue su camino y predecir.py saca un csv por cada una.
-3. Reentrena las estrategias reentrenables (hoy B) todos los meses, con los meses con
-   clase que terminan en M-2. Los modelos nuevos quedan en staging.
-4. Define el corte de cada estrategia como cantidad de envíos (top N), a partir de su
-   curva de M-2: el N donde es máximo el promedio de la curva en ±ventana envíos
-   (config: corte.ventana_vecinos).
-Guarda métricas, decisiones y modelos nuevos en staging.
-
-Fase 1 y fase 2 son dos maneras de correr el pipeline entero, no momentos de una
-corrida (config: campeon.competir). En el calentamiento de inicializar.py (nov-19 y
-dic-19) nunca hay campeón. En fase 2, si no hay campeón anterior, arranca el campeón
-inicial: la estrategia de mayor ganancia en el último test del calentamiento (oct-19),
-con campeon_inicial (funciones_comunes).
-
-Lo que lee:
-- predicciones/<M-2>.parquet: numero_de_cliente, estrategia, probabilidad (lo escribe
-  predecir.py, o inicializar.py para nov-19 y dic-19).
-- tabla clases (la de M-2 la acaba de calcular actualizar.py) y tabla decisiones.
-Lo que escribe en staging:
-- tabla metricas: una fila por estrategia con las métricas de M-2 (columna mes = M-2).
-- tabla decisiones: una fila por estrategia con el corte para mandar en M (columna mes = M),
-  si es la campeona, y de dónde salió el corte. predecir.py la lee.
-- tabla reentrenos: estrategia, meses con que se entrenó, segundos.
-- modelos reentrenados (bd.guardar_modelos con corrida).
-- avisos: falta de predicciones o de clase, y la alerta "caen las dos".
+1. Mide las predicciones de M-2 de cada estrategia contra la clase real de M-2
+   (medir_predicciones): tabla metricas, con mes = M-2.
+2. Campeón: R1 + margen (config: campeon.margen). El primer mes, sin campeón anterior,
+   arranca campeon_inicial.
+3. Reentrena las estrategias reentrenables (hoy B) con los meses que terminan en M-2; los
+   modelos nuevos quedan en staging (tabla reentrenos).
+4. El corte de cada estrategia para mandar en M es el N de su curva de M-2 (tabla
+   decisiones, con mes = M; la lee predecir.py).
+Avisa si falta la clase o las predicciones de M-2, y la alerta "caen las dos".
 """
 import time
 
@@ -58,12 +36,9 @@ def ejecutar(mes, bd, cfg):
               f'{r["ganancia_n"] / 1e6:,.1f} M (pico {r["ganancia_max"] / 1e6:,.1f} M en {r["n_max"]:,})',
               flush=True)
 
-    # 2. Campeón: solo en fase 2. En fase 1 no compiten y ninguna es campeona
-    if cfg['campeon']['competir']:
-        anterior = _campeon_anterior(decisiones_previas, bd.leer_tabla('metricas'), estrategias)
-        campeon, motivo = elegir_campeon(anterior, metricas, estrategias, cfg['campeon']['margen'])
-    else:
-        campeon, motivo = None, 'fase 1: no compiten'
+    # 2. Campeón
+    anterior = _campeon_anterior(decisiones_previas, bd.leer_tabla('metricas'), estrategias)
+    campeon, motivo = elegir_campeon(anterior, metricas, estrategias, cfg['campeon']['margen'])
 
     # 3. Reentreno de las reentrenables
     reentrenos = []

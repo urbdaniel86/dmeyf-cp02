@@ -3,11 +3,10 @@ archivos por su cuenta.
 
 Qué hay en estado/:
 - <categoria>/<yyyymm>.parquet: un archivo por mes. Categorías: crudo (el mes tal como
-  entra al FE, con las variables rotas ya neutralizadas), features (crudo + lags y deltas),
-  y más adelante predicciones.
-- tablas/<nombre>.parquet: tablas que crecen mes a mes (clases, validacion, y las
-  métricas que se vayan sumando). Cada fila lleva mes_corrida: el mes cuya corrida la
-  escribió.
+  entra al FE, con las variables rotas ya neutralizadas), features (crudo + lags y deltas)
+  y predicciones.
+- tablas/<nombre>.parquet: tablas que crecen mes a mes (clases, validacion, metricas,
+  decisiones, …). Cada fila lleva mes_corrida: el mes cuya corrida la escribió.
 - referencia.json: lo que se considera "normal" según 2019 (columnas, tasas de ceros y
   nulos, bins para el PSI). La escribe inicializar.py.
 - registro.json: los meses ya procesados.

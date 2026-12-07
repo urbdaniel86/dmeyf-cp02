@@ -1,4 +1,4 @@
-# Todo lo que se ajusta sin tocar código. Los valores marcados "a definir" son provisorios.
+# Todo lo que se ajusta sin tocar código.
 
 rutas:
   input: input
@@ -13,7 +13,7 @@ rutas:
   dataset_parquet: datos/competencia_02_crudo.parquet   # se arma una sola vez a partir del csv.gz
   inputs_prueba: datos/inputs_prueba
   logs: datos              # los logs de cada corrida (tee) quedan acá hasta archivarlos
-  ensayos: datos/ensayos   # ensayos archivados (archivar_ensayo.py); resetear no los toca
+  ensayos: ensayos         # ensayos archivados (archivar_ensayo.py); resetear no los toca
 
 url_dataset: https://storage.googleapis.com/open-courses/dmeyf2026-9c6f/competencia_02_crudo.csv.gz
 
@@ -27,7 +27,7 @@ ganancia:
 
 limite_minutos: 15
 
-validacion:              # provisorios: a ajustar con el EDA de 2019
+validacion:
   caida_clientes_max: 0.05     # ALERTA si el mes trae más de 5% menos clientes que el anterior
   foto_mes_distinto_max: 0.5   # STOP si más de esta fracción de filas trae otro foto_mes (es otro mes)
   rota_nulos_min: 0.999        # rota (se neutraliza) si al menos esta fracción es NA...
@@ -36,18 +36,15 @@ validacion:              # provisorios: a ajustar con el EDA de 2019
   psi_info: 0.10               # drift: INFO desde acá
   psi_alerta: 0.25             # drift: ALERTA desde acá (solo se registra, no se neutraliza)
 
-campeon:
-  competir: true         # true  = fase 2: compiten (R1 + margen) y sale un csv, el del campeón
-                         #         (arranca el de mayor ganancia en el test de oct-19 del calentamiento)
-                         #         (lo que pide la consigna: queda así por defecto)
-                         # false = fase 1, solo para pruebas: cada estrategia saca su csv, sin campeón
-  margen: 0.04           # a definir: la retadora pasa si supera al campeón por más de esta fracción
+campeon:                 # compiten (R1 + margen) y sale un csv, el del campeón; arranca el de
+                         # mayor ganancia en el test de oct-19 del calentamiento
+  margen: 0.04           # calibrado con 2019: la retadora pasa si supera al campeón por más de esta fracción
 
 corte:
   ventana_vecinos: 200   # N = máximo del promedio de la curva de ganancia en ±ventana envíos
 
 alertas:
-  caida_ambas: 0.10      # a definir: alerta si las dos estrategias quedan más de esta fracción abajo...
+  caida_ambas: 0.10      # alerta si las dos estrategias quedan más de esta fracción abajo...
   caida_meses: 3         # ...de su promedio en las últimas curvas (cuántas)
 
 # Modelos activos. Cada clave es un archivo en modelos/ (A -> modelo_a.py). La receta

@@ -7,12 +7,15 @@ nada). Tres bloques:
 - Operación: tiempo por etapa, reentrenamientos.
 
 Primera versión: un HTML simple (reportes/reporte_pipeline.html, que queda en staging y el
-commit publica) con tablas: avisos del mes,
-métricas de cada curva, campeón y envíos, datos, tiempos y reentrenamientos. Más cuatro
+commit publica) con tablas: avisos y alertas de validación del mes (variable, chequeo,
+valor, si se neutralizó), métricas de cada curva, N, ganancia y campeón de cada mes desde
+los tests de sep-19, datos, tiempos y reentrenamientos. Más cuatro
 gráficos (matplotlib, metidos en el mismo HTML como SVG): ganancia con el N ese mes y con
 el N enviado, AUC, N ese mes y N enviado, y tiempo por etapa contra el límite. Si un gráfico falla, el reporte
-sale igual sin él: el reporte no frena el mes. El formato definitivo del dashboard lo
-decide el grupo.
+sale igual sin él: el reporte no frena el mes.
+
+Es un solo reporte, que arranca en sep-19: inicializar.py lo arma al terminar (hasta
+201912, con armar_reporte) y cada mes del pipeline lo rehace entero con un mes más.
 """
 import base64
 import html
@@ -24,6 +27,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.ticker import FuncFormatter
 
+from herramientas.funciones_comunes import campeon_inicial, sumar_meses
+
 ETAPA = 'reportar'
 
 # Colores: uno fijo por estrategia (A, B, C, … en ese orden), así A es siempre azul y B
@@ -34,23 +39,41 @@ plt.rcParams.update({'svg.fonttype': 'none', 'font.family': 'sans-serif', 'font.
 
 
 def ejecutar(mes, bd, cfg):
+    # Queda en staging: el commit lo publica en reportes/ recién cuando el mes terminó
+    bd.escribir_salida(mes, 'reportes', 'reporte_pipeline.html',
+                       armar_reporte(bd, cfg, mes, corrida=mes))
+    bd.marcar_etapa(mes, ETAPA)
+    print('    reporte_pipeline.html (se publica en reportes/ con el commit)', flush=True)
+
+
+# Columnas numéricas de metricas. En los tests del calentamiento no hay N enviado: esas
+# columnas vienen vacías y sin tipo numérico, y sin convertirlas las cuentas fallan
+_NUMERICAS = ['auc', 'n', 'ganancia_n', 'n_max', 'ganancia_max', 'n_usado', 'ganancia_usada']
+
+
+def armar_reporte(bd, cfg, mes, corrida=None):
+    """El HTML del reporte, con todo lo que hay en el estado hasta mes. Lo usan ejecutar
+    (corrida = mes: ve también el staging del mes en curso) e inicializar.py al terminar
+    (sin corrida: solo la base, hasta 201912)."""
     def tabla(nombre):
-        return bd.leer_tabla(nombre, corrida=mes)
+        return bd.leer_tabla(nombre, corrida=corrida)
     metricas = tabla('metricas')
+    if metricas is not None:
+        metricas = metricas.assign(**{c: pd.to_numeric(metricas[c], errors='coerce')
+                                      for c in _NUMERICAS if c in metricas})
+    validacion = tabla('validacion')
     bloques = [('Avisos de este mes', _bloque_avisos(tabla('avisos'), mes)),
+               ('Alertas de validación de este mes', _bloque_alertas(validacion, mes)),
                ('Evolución de los modelos', _bloque_graficos(metricas)),
                ('Modelos: métricas de cada curva (mes con clase)', _bloque_modelos(metricas)),
-               ('Decisiones: campeón y envíos de cada mes', _bloque_decisiones(tabla('decisiones'))),
-               ('Datos (sin clase, de cada mes)', _bloque_datos(tabla('validacion'))),
+               ('Decisiones: N, ganancia y campeón de cada mes',
+                _bloque_decisiones(tabla('decisiones'), metricas)),
+               ('Datos (sin clase, de cada mes)', _bloque_datos(validacion)),
                ('Operación (segundos por etapa)',
                 _bloque_operacion(tabla('tiempos'), cfg['limite_minutos'])),
                ('Reentrenamientos', _bloque_reentrenos(tabla('reentrenos')))]
     cuerpo = '\n'.join(f'<h2>{titulo}</h2>\n{contenido}' for titulo, contenido in bloques)
-    # Queda en staging: el commit lo publica en reportes/ recién cuando el mes terminó
-    bd.escribir_salida(mes, 'reportes', 'reporte_pipeline.html',
-                       _PLANTILLA.format(mes=mes, cuerpo=cuerpo))
-    bd.marcar_etapa(mes, ETAPA)
-    print('    reporte_pipeline.html (se publica en reportes/ con el commit)', flush=True)
+    return _PLANTILLA.format(mes=mes, cuerpo=cuerpo)
 
 
 def _tabla(df):
@@ -72,6 +95,26 @@ def _bloque_datos(validacion):
                       'neutralizadas': len(neutralizadas),
                       'cuáles': html.escape(', '.join(neutralizadas))})
     return _tabla(pd.DataFrame(filas))
+
+
+def _bloque_alertas(validacion, mes):
+    """Las ALERTAS de la validación del mes, una fila por tipo (chequeo y si se neutralizó o
+    solo se registró): cuántas variables y cuáles, separadas por comas."""
+    if validacion is None or validacion.empty:
+        return '<p>Sin alertas.</p>'
+    a = validacion[(validacion['mes_corrida'] == mes) & (validacion['nivel'] == 'ALERTA')]
+    if a.empty:
+        return '<p>Sin alertas.</p>'
+    a = a.assign(hizo=a['neutralizar'].astype(bool).map({True: 'se neutraliza (NA)',
+                                                          False: 'solo se registra'}))
+    filas = []
+    for (chequeo, hizo), g in a.groupby(['chequeo', 'hizo'], sort=True):
+        variables = sorted(g['variable'].dropna().astype(str))
+        filas.append(f'<tr><td>{html.escape(chequeo)}</td><td>{hizo}</td><td>{len(variables)}</td>'
+                     f'<td>{html.escape(", ".join(variables))}</td></tr>')
+    return ('<table class="alertas"><thead><tr><th>tipo</th><th>qué se hace</th>'
+            '<th># variables</th><th>variables</th></tr></thead>'
+            f'<tbody>{"".join(filas)}</tbody></table>')
 
 
 def _bloque_avisos(avisos, mes):
@@ -108,25 +151,64 @@ def _bloque_modelos(metricas):
         for e in tabla[columna].columns:
             salida[f'{titulo} {e}'] = tabla[columna][e].map(
                 lambda x, f=formato: '' if pd.isna(x) else f.format(x))
-    nota = ('<p>Cada fila es un mes con clase: su curva se mide dos meses después. Ganancias '
-            'y pérdida en millones. <b>N ese mes</b>: el de la regla de vecinos sobre la curva '
-            'del propio mes, con su clase (a posteriori); su ganancia es la que compara el '
-            'campeón. <b>N enviado</b>: el que de verdad se mandó ese mes, que es el N ese mes '
-            'de la curva de dos meses antes. <b>pérdida</b>: ganancia N ese mes menos ganancia '
-            'N enviado; puede salir apenas negativa, porque la regla de vecinos no siempre cae '
-            'en el mejor punto. Los tests del calentamiento (sep y oct de 2019) no tienen N '
-            'enviado: esos meses no se mandó nada.</p>')
+    nota = ('<p>Cada fila es un mes cuya clase ya se conoce (llega dos meses después). '
+            'Ganancias en millones.</p><ul>'
+            '<li><b>N ese mes</b>: el mejor N para ese mes, calculado después de conocer su '
+            'clase.</li>'
+            '<li><b>N enviado</b>: el N de la curva de M-2, con el que se generó la predicción '
+            'de ese mes.</li>'
+            '<li><b>pérdida</b>: lo que se dejó de ganar por mandar el N enviado en vez del N '
+            'ese mes.</li></ul>')
     return nota + _tabla(salida.reset_index())
 
 
-def _bloque_decisiones(decisiones):
+def _bloque_decisiones(decisiones, metricas):
+    """Una fila por mes desde el primer test del calentamiento: el N de cada estrategia, su
+    ganancia y el campeón.
+    - Tests (sep y oct-19, las métricas de inicializar.py): el N y la ganancia del corte por
+      vecinos sobre la curva del test. En el último test se elige la campeona inicial.
+    - Meses enviados (de nov-19 en adelante): el N que se mandó (el de M-2) y su ganancia
+      real, que llega con la clase, dos meses después. Antes de que compitan (nov y dic-19)
+      figura la campeona inicial."""
     if decisiones is None or decisiones.empty:
         return '<p>Todavía no hay decisiones.</p>'
     d = decisiones.drop_duplicates(['mes', 'estrategia'], keep='last')
-    envios = d.pivot_table(index='mes', columns='estrategia', values='n_envios', aggfunc='last')
-    envios.columns = [f'envíos {e}' for e in envios.columns]
-    campeon = d[d['campeon'].fillna(False).astype(bool)].set_index('mes')['estrategia'].rename('campeón')
-    return _tabla(envios.join(campeon).reset_index())
+    m = (metricas.drop_duplicates(['mes', 'estrategia'], keep='last')
+         if metricas is not None else pd.DataFrame(columns=['mes', 'estrategia', 'mes_corrida']))
+    estrategias = sorted(set(d['estrategia']) | set(m['estrategia']))
+    tests = m[m['mes_corrida'] == 0]
+    inicial, mes_inicial = campeon_inicial(metricas, estrategias)
+
+    filas = []
+    for mes in sorted(set(tests['mes'])):
+        t = tests[tests['mes'] == mes].set_index('estrategia')
+        filas.append({'mes': mes, 'tipo': 'test',
+                      'campeón': f'{inicial} (inicial)' if mes == mes_inicial else '',
+                      **{f'N {e}': t['n'].get(e) for e in estrategias},
+                      **{f'ganancia {e}': t['ganancia_n'].get(e) for e in estrategias}})
+    for mes in sorted(set(d['mes'])):
+        dm = d[d['mes'] == mes].set_index('estrategia')
+        real = m[m['mes'] == mes].set_index('estrategia')
+        campeon = dm.index[dm['campeon'].fillna(False).astype(bool)]
+        hay_clase = not real.empty and real['ganancia_usada'].notna().any()
+        filas.append({'mes': mes,
+                      'tipo': 'real' if hay_clase else f'real (llega con {sumar_meses(mes, 2)})',
+                      'campeón': campeon[0] if len(campeon) else (inicial or ''),
+                      **{f'N {e}': dm['n_envios'].get(e) for e in estrategias},
+                      **{f'ganancia {e}': real['ganancia_usada'].get(e) if hay_clase else None
+                         for e in estrategias}})
+
+    tabla = pd.DataFrame(filas)
+    for e in estrategias:
+        tabla[f'N {e}'] = tabla[f'N {e}'].map(lambda x: '' if pd.isna(x) else f'{x:,.0f}')
+        tabla[f'ganancia {e}'] = tabla[f'ganancia {e}'].map(
+            lambda x: '' if pd.isna(x) else f'{x / 1e6:,.1f}')
+    columnas = (['mes'] + [f'N {e}' for e in estrategias] + [f'ganancia {e}' for e in estrategias]
+                + ['tipo', 'campeón'])
+    nota = ('<p>Ganancias en millones. En los <b>tests</b>, el N y la ganancia del corte sobre '
+            'la curva del test. En los meses <b>reales</b>, el N que se mandó (el de la curva de '
+            'M-2) y lo que se ganó con él, que se conoce dos meses después.</p>')
+    return nota + _tabla(tabla[columnas])
 
 
 def _bloque_reentrenos(reentrenos):
@@ -256,6 +338,8 @@ body {{ font-family: system-ui, sans-serif; margin: 2rem; color: #222; }}
 table {{ border-collapse: collapse; margin-bottom: 1.5rem; }}
 th, td {{ padding: .3rem .8rem; border-bottom: 1px solid #ddd; text-align: right; }}
 th {{ background: #f3f3f3; }}
+table.alertas td {{ text-align: left; }}
+table.alertas td:last-child {{ max-width: 40rem; }}
 figure {{ margin: 0 0 1.5rem; }}
 figure img {{ max-width: 100%; }}
 </style></head>

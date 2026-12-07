@@ -4,14 +4,14 @@ Recibe el mes M y los meses anteriores que necesite (lags, deltas, tendencias) y
 devuelve las features de M. Solo puede usar información disponible hasta M.
 Las ideas se prueban primero en exploracion/ y pasan acá cuando funcionan.
 
-Hoy: las features de los experimentos colaborativos, con las que se buscaron los
-hiperparámetros de H2 y H3 (modelos A y B). Si cambian, hay que volver a buscarlos.
+Hoy: con estas features se buscaron los hiperparámetros de H2 y H3 (modelos A y B). Si
+cambian, hay que volver a buscarlos.
 - Para todas las variables: lag y delta de orden 1 y 2, con nombres <variable>_lag_<k> y
   <variable>_delta_<k> (delta = valor actual - lag).
 - El lag de orden k exige que el cliente esté en todos los meses de M-1 a M-k: si faltó
   un mes, queda NA en lugar de traer un dato más viejo haciéndose pasar por el anterior.
 - Orden de columnas: id y mes, las variables crudas, y por cada variable lag_1, delta_1,
-  lag_2, delta_2. Es el orden de los experimentos, y LightGBM depende de él.
+  lag_2, delta_2. LightGBM depende del orden: si cambia, cambian los modelos.
 """
 import numpy as np
 import pandas as pd

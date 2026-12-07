@@ -1,5 +1,6 @@
 # Datos y estado: pesados y regenerables
 datos/
+ensayos/
 estado/
 estado_inicial/
 modelos/entrenados/*
