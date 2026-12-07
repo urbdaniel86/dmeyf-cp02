@@ -41,6 +41,14 @@ reescribe.
 | Alerta | Variable rota, columna faltante, tipo incorrecto, caída fuerte de clientes | Pone NA, lo registra y sigue |
 | Info | Drift moderado, columna nueva | Solo lo registra |
 
+**2019 se trata igual que 2020.** `herramientas/inicializar.py` pasa cada mes de 2019 por el
+mismo detector de variables rotas (`validar._chequear_variables`, con los umbrales de
+`config.yaml`) y las deja en NA antes de guardar el crudo y de calcular las features: así
+una variable rota de 2019 no llega como cero falso al entrenamiento ni a los lags y deltas.
+La referencia de 2019 se arma antes, con los datos como vienen. Qué se neutralizó en cada
+mes queda en la salida de `inicializar.py` (`datos/inicializar.log`), no en la tabla
+`validacion` ni en el reporte.
+
 ## Cómo se corre
 
 Instalación, una sola vez:
@@ -70,6 +78,7 @@ python -u herramientas/inicializar.py 2>&1 | tee datos/inicializar.log
 ```
 
 - Tarda horas (A es la más lenta). La primera vez también baja el dataset (~700 MB).
+- Al cargar 2019 neutraliza sus variables rotas (como el pipeline con 2020) y dice cuáles.
 - Si se corta, se vuelve a correr: lo terminado se saltea. Al terminar deja
   `reportes/reporte_pipeline.html` desde sep-19, el mismo reporte que después completa
   cada mes del pipeline (para rehacerlo con lo que haya en el estado: `--solo-reporte`).
