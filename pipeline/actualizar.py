@@ -3,12 +3,8 @@
 1. Neutraliza (NA) las variables que la etapa 1 marcó como rotas. Va antes del FE para
    que los lags y deltas no hereden ceros falsos.
 2. Calcula las features de M (ver features.py).
-3. Calcula la clase definitiva de M-2, con la lógica de la cátedra:
-   - BAJA+2: estaba en M-1 y no está en M
-   - BAJA+1: no estaba en M-1 ni está en M
-   - CONTINUA: está en M
-   Nunca se reescribe: si la clase de M-2 ya está en la base, no se recalcula y queda un
-   aviso en la tabla avisos.
+3. Calcula la clase definitiva de M-2 (calcular_clase). Nunca se reescribe: si ya está en
+   la base, no se recalcula y queda un aviso.
 4. Deja M (crudo y con features) y la clase de M-2 en staging.
 """
 import numpy as np
