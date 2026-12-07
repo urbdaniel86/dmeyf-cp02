@@ -214,12 +214,9 @@ def medir_predicciones(df, cfg, n_usado=None):
 
 
 def campeon_inicial(metricas, estrategias):
-    """El campeón con que arranca la fase 2: la estrategia activa con mayor ganancia_n en el
-    último test del calentamiento (las métricas que dejó inicializar.py, mes_corrida 0; hoy,
-    oct-19). Devuelve (estrategia, mes del test), o (None, None) si no hay calentamiento.
-
-    La usan evaluar.py (el primer mes de fase 2) y el reporte de inicializar.py.
-    """
+    """El campeón con que arranca la competencia: la estrategia activa con mayor ganancia_n
+    en el último test del calentamiento (mes_corrida 0; hoy, oct-19). Devuelve (estrategia,
+    mes del test), o (None, None) si no hay calentamiento."""
     if metricas is None or metricas.empty:
         return None, None
     m = metricas[(metricas['mes_corrida'] == 0) & metricas['estrategia'].isin(estrategias)]
