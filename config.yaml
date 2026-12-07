@@ -14,6 +14,8 @@ rutas:
   inputs_prueba: datos/inputs_prueba
   logs: datos              # los logs de cada corrida (tee) quedan acá hasta archivarlos
   ensayos: ensayos         # ensayos archivados (archivar_ensayo.py); resetear no los toca
+  logo_reporte: pipeline/logo_dmeyf.png              # logo del reporte, para fondo oscuro
+  logo_reporte_claro: pipeline/logo_dmeyf_claro.png  # y para fondo claro
 
 url_dataset: https://storage.googleapis.com/open-courses/dmeyf2026-9c6f/competencia_02_crudo.csv.gz
 
