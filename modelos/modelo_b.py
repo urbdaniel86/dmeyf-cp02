@@ -1,48 +1,64 @@
-"""Modelo B: H3.
+"""Modelo B: H9-US (el RETADOR de los experimentos colaborativos).
 
-LightGBM entrenado con los 4 meses con clase que terminan en M-2, ponderados por
-recencia: el mes k de 4 pesa k/4 (el más viejo 0.25, el último 1). Es barato de
-reentrenar, así que el pipeline lo puede reentrenar dentro de los 15 minutos por mes.
-Cuándo se reentrena y cuándo pasa a ser campeón lo decide pipeline/evaluar.py.
+LightGBM entrenado con los 4 meses con clase que terminan en M-2 (de M-5 a M-2), ponderados
+por recencia (el mes k de 4 pesa k/4). Se reentrena todos los meses. Es un ensamble de 10
+modelos: cada semilla usa su propia muestra del 10% de CONTINUA, y la predicción es el
+promedio de las 10 probabilidades. La especificación y el porqué de cada decisión están en
+MODELOS_PRODUCCION.md y REPORTE_incrementales.md, en el repo de experimentos colaborativos.
 
-Misma forma que modelo_a.py (ver ahí).
+Para crear un modelo nuevo: copiar este archivo como modelo_c.py, cambiar la receta
+(las constantes de abajo) y sumarlo en config.yaml. Cada modelo es autocontenido y tiene
+la misma forma, así el pipeline los trata a todos igual:
+- REENTRENABLE: si el pipeline lo puede reentrenar dentro de una corrida mensual.
+- meses_entrenamiento: qué meses usa, a partir del último mes con clase.
+- entrenar: recibe los datos ya cargados y devuelve los modelos (uno por semilla).
+- predecir: recibe los modelos y un mes, devuelve la probabilidad por cliente.
+El modelo no lee ni escribe archivos: guardar y cargar los .txt de LightGBM en
+modelos/entrenados/ lo hace pipeline/base_datos.py.
+
+Diferencia con los experimentos: las variables rotas las neutraliza el pipeline con su
+detector (validar.py), no con la regla "0 o NULL para todos los clientes" del notebook.
+Difieren en 4 variables de 201910, que en 2019 ya eran casi todas cero.
 """
 import lightgbm as lgb
 import numpy as np
 
 from herramientas.funciones_comunes import sumar_meses
 
-NOMBRE = 'H3 recencia'
+NOMBRE = 'H9-US cuatro meses'
 REENTRENABLE = True
 
 # ----------------------------------------------------------------------------- receta
 VENTANA_MESES = 4
-RECENCIA = True             # peso lineal creciente hacia el último mes de la ventana
 
-# Se entrena con BAJA+1 y BAJA+2 juntas (más positivos, aprende mejor el patrón de
-# "se está yendo"), aunque la ganancia solo cobra BAJA+2
-POSITIVAS_TRAIN = ('BAJA+1', 'BAJA+2')
+# Positivas: BAJA+1, BAJA+2 y BAJA+3 (CONTINUA del mes m que en m+1 es BAJA+2). BAJA+3 pesa
+# PESO_BAJA3 (lo eligió Optuna). La ganancia solo cobra BAJA+2
+POSITIVAS_TRAIN = ('BAJA+1', 'BAJA+2', 'BAJA+3')
+PESO_BAJA3 = 0.9131583744378526
+
+# Undersampling: todas las positivas y esta fracción de CONTINUA, que pasa a pesar 1/fracción.
+# Una muestra distinta por semilla: con una sola muestra para las 10, el ensamble pierde ~4M
+FRACCION_CONTINUA = 0.1
 
 # Nunca son features. foto_mes además porque con meses apilados el modelo cortaría por
 # ella, y el mes a predecir es un valor que ningún árbol vio
 COLS_PROHIBIDAS = {'numero_de_cliente', 'foto_mes', 'clase_ternaria'}
 
-SEMILLA = 100019
-SEMILLAS = 5                # se promedia la probabilidad de las 5
+# La misma semilla para el sorteo de CONTINUA y para LightGBM
+SEMILLAS = [100019 + i for i in range(10)]
 
-# Hiperparámetros de Optuna (con 201903-201906 ponderados, validando en 201908).
-# num_iterations es la que eligió el early stopping. num_threads fijo: con otra cantidad de
-# hilos los árboles pueden no salir idénticos. 16 son los núcleos físicos de la VM (32 vCPU):
-# en la VM, 16 fue un 30 % más rápido que 8, y 32 no mejoró
+# Hiperparámetros de Optuna (train 201903-201906, validación 201908). num_iterations fijo, sin
+# early stopping. num_threads fijo: con otra cantidad de hilos los árboles pueden no salir
+# idénticos. 16 son los núcleos físicos de la VM (32 vCPU): ahí fue lo más rápido
 PARAMS = {
-    'objective': 'binary', 'metric': 'auc', 'verbose': -1,
+    'objective': 'binary', 'verbose': -1,
     'bagging_freq': 1, 'deterministic': True, 'force_row_wise': True, 'num_threads': 16,
-    'num_leaves': 50,
-    'learning_rate': 0.04131862573110087,
-    'min_data_in_leaf': 3991,
-    'feature_fraction': 0.5642371220843259,
-    'bagging_fraction': 0.8707072164990015,
-    'num_iterations': 140,
+    'num_leaves': 70,
+    'learning_rate': 0.010849128286090911,
+    'min_data_in_leaf': 185,
+    'feature_fraction': 0.4235928022637684,
+    'bagging_fraction': 0.8885046244983263,
+    'num_iterations': 599,
 }
 
 
@@ -59,23 +75,44 @@ def entrenar(df):
     """
     assert df['clase_ternaria'].notna().all(), 'Hay filas sin clase en los datos de entrenamiento'
 
-    # Orden fijo de filas: LightGBM depende de él (lección de la 01)
-    df = df.sort_values(['foto_mes', 'numero_de_cliente'], kind='stable')
+    # Orden fijo de filas: LightGBM depende de él (lección de la 01), y el sorteo de
+    # CONTINUA también
+    df = df.sort_values(['foto_mes', 'numero_de_cliente'], kind='stable').reset_index(drop=True)
     features = [c for c in df.columns if c not in COLS_PROHIBIDAS]
     X = df[features].to_numpy(dtype=np.float32)
-    y = df['clase_ternaria'].isin(POSITIVAS_TRAIN).to_numpy(dtype=np.int8)
+    clase = _con_baja3(df)
 
-    pesos = None
-    if RECENCIA:
-        meses = sorted(df['foto_mes'].unique())
-        peso_de_mes = {m: (i + 1) / len(meses) for i, m in enumerate(meses)}
-        pesos = df['foto_mes'].map(peso_de_mes).to_numpy(dtype=np.float32)
+    meses = sorted(df['foto_mes'].unique())
+    recencia = df['foto_mes'].map({m: (i + 1) / len(meses) for i, m in enumerate(meses)})
+    continua = clase == 'CONTINUA'
+    pesos = (recencia.to_numpy() * np.where(continua, 1 / FRACCION_CONTINUA, 1)
+             * np.where(clase == 'BAJA+3', PESO_BAJA3, 1))
+    y = np.isin(clase, POSITIVAS_TRAIN).astype(np.int8)
 
-    # El binning se arma con la primera semilla: LightGBM muestrea filas con esa semilla
-    # para armar los bins
-    datos = lgb.Dataset(X, y, weight=pesos, feature_name=features, free_raw_data=False,
-                        params={**PARAMS, 'seed': SEMILLA})
-    return [lgb.train({**PARAMS, 'seed': SEMILLA + i}, datos) for i in range(SEMILLAS)]
+    modelos = []
+    for s in SEMILLAS:
+        # El sorteo es sobre todas las filas de la ventana (ya ordenadas): las positivas se
+        # quedan siempre, salga lo que salga
+        queda = ~continua | (np.random.default_rng(s).random(len(df)) < FRACCION_CONTINUA)
+        datos = lgb.Dataset(X[queda], y[queda], weight=pesos[queda], feature_name=features,
+                            params={'feature_pre_filter': False})
+        modelos.append(lgb.train({**PARAMS, 'seed': s}, datos))
+    return modelos
+
+
+def _con_baja3(df):
+    """clase_ternaria con BAJA+3: la CONTINUA del mes m que en m+1 es BAJA+2. No se marca en el
+    último mes de la ventana (M-2), porque su BAJA+3 depende de la clase de M-1, que todavía no
+    está completa. df viene ordenado."""
+    clase = df['clase_ternaria'].to_numpy(dtype=object).copy()
+    meses = sorted(df['foto_mes'].unique())
+    for m in meses[:-1]:
+        b2_siguiente = df.loc[(df['foto_mes'] == sumar_meses(m, 1))
+                              & (df['clase_ternaria'] == 'BAJA+2'), 'numero_de_cliente']
+        marcar = ((df['foto_mes'] == m) & (df['clase_ternaria'] == 'CONTINUA')
+                  & df['numero_de_cliente'].isin(b2_siguiente)).to_numpy()
+        clase[marcar] = 'BAJA+3'
+    return clase
 
 
 def predecir(modelos, df):

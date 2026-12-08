@@ -192,8 +192,8 @@ pipeline/
   base_datos.py       único lugar que lee y escribe el estado (staging y commit incluidos)
 
 modelos/
-  modelo_a.py         H2: 6 meses, congelado
-  modelo_b.py         H3: 4 meses ponderados por recencia, reentrenable
+  modelo_a.py         H2c-US: 6 meses, BAJA+3, ensamble de 10 semillas, reentrenable
+  modelo_b.py         H9-US: 4 meses, BAJA+3, ensamble de 10 semillas, reentrenable
   entrenados/         los modelos entrenados (.txt de LightGBM); no se suben a GitHub
 
 exploracion/          pruebas del grupo, solo con datos 2019; lo que funciona pasa a pipeline/
@@ -207,9 +207,9 @@ datos/                     el dataset completo de la cátedra y los inputs de pr
 **Agregar un modelo:** copiar `modelos/modelo_a.py` como `modelo_c.py`, cambiar la receta
 (las constantes del principio) y sumarlo en `config.yaml`. El pipeline no se toca.
 
-**Estrategia de modelos:** A (H2) se entrena en `inicializar.py` y queda congelado:
-reentrenarlo no entra en los 15 minutos. B (H3) es
-barato y se reentrena todos los meses con los 4 meses con clase que terminan en M-2. Las
-dos predicen todos los meses. Arranca como campeona la de mayor ganancia en el test de
+**Estrategia de modelos:** salen de los experimentos colaborativos (`MODELOS_PRODUCCION.md`).
+A (H2c-US) y B (H9-US) se reentrenan todos los meses con los 6 y los 4 meses con clase que
+terminan en M-2: recencia, BAJA+3 como positiva, 10% de CONTINUA (una muestra por semilla) y
+un ensamble de 10 semillas. Las dos predicen todos los meses. Arranca como campeona la de mayor ganancia en el test de
 oct-19 del calentamiento, y el campeón cambia si la retadora le gana en la curva de M-2
 por más del margen de `config.yaml`.

@@ -4,8 +4,8 @@ Recibe el mes M y los meses anteriores que necesite (lags, deltas, tendencias) y
 devuelve las features de M. Solo puede usar información disponible hasta M.
 Las ideas se prueban primero en exploracion/ y pasan acá cuando funcionan.
 
-Hoy: con estas features se buscaron los hiperparámetros de H2 y H3 (modelos A y B). Si
-cambian, hay que volver a buscarlos.
+Hoy: los hiperparámetros de los modelos A y B (H2c-US y H9-US) se buscaron con estas mismas
+features, en el repo de experimentos colaborativos. Si cambian, hay que volver a buscarlos.
 - Para todas las variables: lag y delta de orden 1 y 2, con nombres <variable>_lag_<k> y
   <variable>_delta_<k> (delta = valor actual - lag).
 - El lag de orden k exige que el cliente esté en todos los meses de M-1 a M-k: si faltó
