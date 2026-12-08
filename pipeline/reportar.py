@@ -440,7 +440,10 @@ def _datos_dashboard(mes, bd, cfg, corrida=None):
         c = g[g['campeon'].fillna(False).astype(bool)]
         corridas.append({'mes': _ym(m),
                          'modelo_output': c['estrategia'].iloc[0] if len(c) else ' + '.join(sorted(g['estrategia'])),
-                         'n_enviado': _num(c['n_envios'].iloc[0]) if len(c) else None})
+                         'n_enviado': _num(c['n_envios'].iloc[0]) if len(c) else None,
+                         # Lo que mandó cada estrategia: en el calentamiento no hay campeón y cada
+                         # una mandó su propio N
+                         'n_envios': {r.estrategia: _num(r.n_envios) for r in g.itertuples()}})
     curvas = _curvas(bd, cfg, metricas, corrida)
     tiempos, reentrenos = _operacion(bd, corrida)
     return {
@@ -589,7 +592,7 @@ figure{margin:0 0 1.5rem}figure img{max-width:100%}.g-claro{display:none}body.cl
 <div class="card"><div id="btns"></div><svg id="chart" viewBox="0 0 760 320"></svg>
 <div class="mut" id="nota1"></div></div>
 <div class="card"><h2>Ganancia acumulada según cuántos clientes se envían</h2><div id="cbtns"></div><svg id="cchart" viewBox="0 0 760 320"></svg>
-<div class="mut">Las líneas punteadas marcan el corte N de cada estrategia (máximo de la curva suavizada). La roja, el N efectivo: con el que de verdad se mandó ese mes, el del campeón (en el calentamiento no hay). El zoom siempre llega a mostrar todos los N.</div></div>
+<div class="mut">Las líneas punteadas marcan el N óptimo de cada estrategia: el máximo de la curva suavizada, el corte que hubiera sido mejor ahora que se sabe quién se fue. La roja, el N enviado: el corte que se decidió en ese mes, al predecir, el del campeón (en nov y dic-19, del calentamiento, no hay campeón: una por estrategia, cada una con el N de su test; en los tests de sep y oct-19 no se mandó nada). El zoom siempre llega a mostrar todos los N.</div></div>
 <div class="card"><h2>Brecha entre estrategias contra el margen del campeón</h2><svg id="gchart" viewBox="0 0 760 300"></svg><div class="mut" id="gnota"></div></div>
 <div class="card tw"><h2>Métricas de cada curva</h2><table id="tabla"></table></div></div>
 <div id="p2" style="display:none"><div id="p2a"></div>
@@ -715,7 +718,7 @@ function chips(){
   h+=chip('Clientes a enviar (corte N)',U.n_enviado==null?'–':fmt(U.n_enviado),
    (U.n_enviado!=null&&pn.length>1?delta(U.n_enviado,pn[pn.length-2].n_enviado,'neutro','pct'):'<span></span>')+spark(pn.map(r=>r.n_enviado),css('--mut')),'contra la corrida anterior');
   if(!cal){const gs=meses.filter(m=>m<=MC&&enC(m)).map(m=>get(c,m)).filter(r=>r&&r.ganancia_usada!=null),u=gs[gs.length-1],a=gs[gs.length-2];
-   if(u)h+=chip('Ganancia efectiva de '+esc(c)+' · en '+lab(sumarMes(u.mes_curva,2))+', calculada en '+lab(u.mes_curva),nf(u.ganancia_usada,1)+' M',
+   if(u)h+=chip('Ganancia efectiva de '+esc(c)+' · en '+lab(u.mes_curva)+', calculada en '+lab(sumarMes(u.mes_curva,2)),nf(u.ganancia_usada,1)+' M',
     (a?delta(u.ganancia_usada,a.ganancia_usada,'bueno','pct'):'<span></span>')+spark(gs.map(r=>r.ganancia_usada),col(c)),'millones de $, con el N enviado, contra la curva anterior')}
  }
  EST.forEach(e=>{const gs=meses.filter(m=>m<=MC&&enC(m)).map(m=>get(e,m)).filter(Boolean),u=gs[gs.length-1],a=gs[gs.length-2];
@@ -826,10 +829,15 @@ function drawCurva(){
  const rs=CV.filter(r=>r.mes_curva===cm),H=320,MB=46;let h='';
  if(!rs.length){sv2.innerHTML='<text x="380" y="160" text-anchor="middle" fill="currentColor" opacity=".6">Sin curvas para mostrar</text>';return}
  /* Los N que se marcan: el corte de cada estrategia y el N con que de verdad se mandó ese mes (el
-    del campeón; en el calentamiento no hay). Sus rótulos van en una franja arriba de las curvas */
- const ce=CO.find(r=>r.mes===cm),ne=ce&&!enCalent(ce)?ce.n_enviado:null;
- const marcas=rs.map(r=>({x:(get(r.estrategia,cm)||{}).corte_n,c:col(r.estrategia),t:'N '+r.estrategia+' = '})).concat(
-  ne!=null?[{x:ne,c:css('--rojo'),t:'N enviado ('+ce.modelo_output+') = ',w:1.5}]:[]).filter(m=>m.x!=null);
+    que se decidió en el mes de la curva, al predecir: el del campeón; en el calentamiento no hay
+    campeón y es el de cada estrategia, porque cada una mandó el suyo). El N óptimo sale de la
+    curva y el enviado, de la corrida de ese mes: no tienen por qué coincidir.
+    Sus rótulos van en una franja arriba de las curvas */
+ const ce=CO.find(r=>r.mes===cm);
+ const env=!ce?[]:!enCalent(ce)?[{x:ce.n_enviado,t:'N enviado ('+ce.modelo_output+') = '}]
+  :Object.entries(ce.n_envios||{}).sort().map(([e,n])=>({x:n,t:'N enviado ('+e+') = '}));
+ const marcas=rs.map(r=>({x:(get(r.estrategia,cm)||{}).corte_n,c:col(r.estrategia),t:'N óptimo '+r.estrategia+' = '})).concat(
+  env.map(m=>({...m,c:css('--rojo'),w:1.5}))).filter(m=>m.x!=null);
  leyenda(sv2,rs.map(r=>({n:'Estrategia '+r.estrategia,c:col(r.estrategia)})));
  /* El zoom nunca deja afuera un N marcado: llega por lo menos hasta el mayor N más un 20% */
  const total=Math.max(...rs.map(r=>r.n[r.n.length-1]));
