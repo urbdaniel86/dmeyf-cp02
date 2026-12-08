@@ -658,7 +658,7 @@ function fijarMes(){
  $('fnota').textContent=!U?'':solo()?'Todo es de la corrida de '+lab(U.mes)+': la curva que se evaluó en ella es la de '+lab(MC)+'.'
   :todos()?'Evolución de todas las corridas. Para ver un solo mes, elegilo en Desde y en Hasta.'
   :'Evolución de '+lab(DESDE)+' a '+lab(HASTA)+' (curvas de '+lab(MD)+' a '+lab(MC)+'). Resumen, avisos y calidad de datos: '+lab(HASTA)+'.';
- const op=CO.map(r=>`<option value="${r.mes}">${lab(r.mes)}${enCalent(r)?' (calentamiento)':''}</option>`).join('');
+ const op=CO.map(r=>`<option value="${r.mes}">${lab(r.mes)}</option>`).join('');
  $('fdesde').innerHTML=op;$('fhasta').innerHTML=op;$('fdesde').value=DESDE;$('fhasta').value=HASTA;
  $('ftodos').className=todos()?'on':'';
  const av=U?D.avisos.filter(a=>a.mes===U.mes).map(a=>a.texto):[];
