@@ -53,6 +53,6 @@ alertas:
 # (ventana, pesos, hiperparámetros) vive en el .py; sacar una entrada lo desactiva.
 modelos:
   A:
-    descripcion: H2 · 6 meses, congelado
+    descripcion: H2c-US · 6 meses, BAJA+3, 10 semillas, reentrenable
   B:
-    descripcion: H3 · 4 meses ponderados por recencia, reentrenable
+    descripcion: H9-US · 4 meses, BAJA+3, 10 semillas, reentrenable
