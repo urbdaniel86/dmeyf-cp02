@@ -76,8 +76,8 @@ Las tablas de `inicializar.py` quedan con `mes_corrida` 0: por eso `metricas` y
   N: la retadora pasa si supera al campeón por más del margen (4%, calibrado con 2019). Arranca
   la de mayor ganancia en el test de oct-19 del calentamiento.
 - **Corte.** N es el máximo de la curva de ganancia de M-2 promediada con sus vecinos (±k).
-- **Reentreno.** B, todos los meses, con los 4 meses con clase que terminan en M-2. A,
-  congelada.
+- **Reentreno.** A y B, todos los meses, con los 6 y los 4 meses con clase que terminan en
+  M-2.
 - **Calentamiento** (`inicializar.py`). Por estrategia: tests de sep-19 y oct-19, y
   predicciones de nov-19 y dic-19 con el N de su test.
 
