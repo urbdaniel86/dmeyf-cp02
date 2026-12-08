@@ -4,8 +4,8 @@ Arma el reporte acumulativo en reportes/ (reportes/reporte_pipeline.html, que qu
 y el commit publica). Es un dashboard interactivo: un solo HTML con los datos adentro (se abre
 con doble clic, sin servidor ni internet), con filtro de meses (todos, un rango o uno solo) y
 fondo oscuro o claro. Solapas:
-- Modelos y cortes (con clase, de M-2): resumen de la corrida, AUC, ganancia y N de cada
-  estrategia, curva de ganancia acumulada y brecha contra el margen del campeón.
+- Modelos (con clase, de M-2): resumen de la corrida, AUC, ganancia con el N enviado y N de
+  cada estrategia, curva de ganancia acumulada y brecha contra el margen del campeón.
 - Calidad de datos (sin clase, de M): lo que registró validar (variables rotas, drift,
   columnas) y la tasa de bajas de cada mes con clase.
 - Operación: minutos por etapa contra el límite, reentrenamientos.
@@ -39,10 +39,21 @@ from herramientas.funciones_comunes import (COL_CLASE, COL_CLIENTE, COL_MES, agr
 
 ETAPA = 'reportar'
 
-# Colores: uno fijo por estrategia (A, B, C, … en ese orden), así A es siempre azul y B
-# siempre naranja, aunque se apague alguna. Las etapas usan los mismos, en su orden
-_COLORES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647']
-_TEXTO, _TEXTO_2, _GRILLA, _LIMITE = '#191919', '#666666', '#e7e7e7', '#dc3c3d'
+# Colores de los gráficos de matplotlib: los mismos del dashboard (PALS y las variables de su CSS),
+# uno por tema. Cada gráfico se dibuja una vez por tema y el CSS muestra el que corresponde. Las
+# estrategias tienen un color fijo (A, B, C, … en ese orden, como en el dashboard), así A es siempre
+# violeta y B siempre verde, aunque se apague alguna. Las etapas tienen su propia paleta (ETAPAS en
+# el dashboard), con un color fijo cada una y bien distintos entre sí.
+_TEMAS = {
+    'oscuro': {'colores': ['#9b5cff', '#3ddc84', '#cdb4ff', '#a7f3c4', '#6d28d9'], 'texto': '#ece8fa',
+               'texto_2': '#a49cc4', 'grilla': '#2d2052', 'limite': '#f87171', 'fondo': '#150a2e',
+               'etapas': {'validar': '#38bdf8', 'actualizar': '#3ddc84', 'evaluar': '#fbbf24',
+                          'predecir': '#9b5cff', 'reportar': '#e879f9'}},
+    'claro': {'colores': ['#6d28d9', '#059669', '#a78bfa', '#34d399', '#3b0764'], 'texto': '#1e1240',
+              'texto_2': '#6b6488', 'grilla': '#e4def0', 'limite': '#dc2626', 'fondo': '#ffffff',
+              'etapas': {'validar': '#0284c7', 'actualizar': '#059669', 'evaluar': '#d97706',
+                         'predecir': '#6d28d9', 'reportar': '#c026d3'}},
+}
 plt.rcParams.update({'svg.fonttype': 'none', 'font.family': 'sans-serif', 'font.size': 9})
 
 
@@ -254,26 +265,29 @@ def _bloque_graficos(metricas):
 
 
 def _grafico_seguro(funcion, *args):
-    """Un gráfico que falla no frena el reporte: sale un aviso en su lugar."""
+    """El gráfico en sus dos versiones, una por tema (el CSS muestra la que corresponde). Un
+    gráfico que falla no frena el reporte: sale un aviso en su lugar."""
     try:
-        return funcion(*args)
+        return '\n'.join(funcion(*args, tema) for tema in _TEMAS)
     except Exception as e:   # noqa: BLE001 (el reporte no puede frenar el mes)
         plt.close('all')
         return f'<p>No se pudo armar el gráfico: {html.escape(str(e))}</p>'
 
 
-def _color(estrategia):
-    return _COLORES[(ord(estrategia[0].upper()) - ord('A')) % len(_COLORES)]
+def _color(estrategia, tema):
+    colores = _TEMAS[tema]['colores'][:4]   # el dashboard reparte las estrategias en los 4 primeros
+    return colores[(ord(estrategia[0].upper()) - ord('A')) % len(colores)]
 
 
-def _ejes(titulo):
+def _ejes(titulo, tema):
+    t = _TEMAS[tema]
     fig, ax = plt.subplots(figsize=(9, 3.2))
-    ax.set_title(titulo, loc='left', color=_TEXTO, fontsize=10)
+    ax.set_title(titulo, loc='left', color=t['texto'], fontsize=10)
     for lado in ('top', 'right', 'left'):
         ax.spines[lado].set_visible(False)
-    ax.spines['bottom'].set_color(_GRILLA)
-    ax.tick_params(colors=_TEXTO_2, labelsize=8, length=0)
-    ax.grid(axis='y', color=_GRILLA, linewidth=0.8)
+    ax.spines['bottom'].set_color(t['grilla'])
+    ax.tick_params(colors=t['texto_2'], labelsize=8, length=0)
+    ax.grid(axis='y', color=t['grilla'], linewidth=0.8)
     ax.set_axisbelow(True)
     return fig, ax
 
@@ -283,59 +297,62 @@ def _meses_en_eje(ax, meses):
     ax.set_xticklabels([str(m) for m in meses])
 
 
-def _leyenda(ax):
+def _leyenda(ax, tema):
     ax.legend(frameon=False, fontsize=8, loc='upper left', bbox_to_anchor=(1.01, 1),
-              labelcolor=_TEXTO)
+              labelcolor=_TEMAS[tema]['texto'])
 
 
-def _a_html(fig, descripcion):
-    """El gráfico como SVG dentro del HTML (como imagen: así los gráficos no se pisan)."""
+def _a_html(fig, descripcion, tema):
+    """El gráfico como SVG dentro del HTML (como imagen: así los gráficos no se pisan), con fondo
+    transparente para que tome el de la página. La clase (g-oscuro o g-claro) dice con qué tema
+    se muestra."""
     buffer = io.BytesIO()
-    fig.savefig(buffer, format='svg', bbox_inches='tight', facecolor='white')
+    fig.savefig(buffer, format='svg', bbox_inches='tight', transparent=True)
     plt.close(fig)
     codigo = base64.b64encode(buffer.getvalue()).decode('ascii')
-    return (f'<figure><img alt="{html.escape(descripcion)}" '
+    return (f'<figure class="g-{tema}"><img alt="{html.escape(descripcion)}" '
             f'src="data:image/svg+xml;base64,{codigo}"></figure>')
 
 
-def _grafico_lineas(m, series, titulo):
+def _grafico_lineas(m, series, titulo, tema):
     """Una línea por estrategia y por serie (columna, etiqueta, estilo de línea). Una serie
     sin ningún dato (por ejemplo, la ganancia N enviado de los tests del calentamiento) no se
     dibuja, para que no aparezca en la leyenda."""
     meses = sorted(m['mes'].unique())
-    fig, ax = _ejes(titulo)
+    fig, ax = _ejes(titulo, tema)
     for e in sorted(m['estrategia'].unique()):
         d = m[m['estrategia'] == e].set_index('mes').reindex(meses)
         for columna, etiqueta, estilo in series:
             if d[columna].isna().all():
                 continue
-            ax.plot(range(len(meses)), d[columna], linestyle=estilo, color=_color(e), linewidth=2,
-                    marker='o', markersize=6, markeredgecolor='white', markeredgewidth=1.5,
+            ax.plot(range(len(meses)), d[columna], linestyle=estilo, color=_color(e, tema), linewidth=2,
+                    marker='o', markersize=6, markeredgecolor=_TEMAS[tema]['fondo'], markeredgewidth=1.5,
                     label=f'{e} · {etiqueta}' if etiqueta else e)
     _meses_en_eje(ax, meses)
     # Miles con separador (4,500); los valores chicos (AUC) tal cual
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f'{v:,.0f}' if abs(v) >= 1000 else f'{v:g}'))
-    _leyenda(ax)
-    return _a_html(fig, titulo)
+    _leyenda(ax, tema)
+    return _a_html(fig, titulo, tema)
 
 
-def _grafico_tiempos(tabla, limite_minutos):
+def _grafico_tiempos(tabla, limite_minutos, tema):
     """Minutos por mes, apilados por etapa, contra el límite de la consigna."""
+    t = _TEMAS[tema]
     etapas = [e for e in ('validar', 'actualizar', 'evaluar', 'predecir', 'reportar') if e in tabla]
     minutos = tabla[etapas].fillna(0) / 60
-    fig, ax = _ejes(f'Minutos por mes, por etapa (límite: {limite_minutos} min)')
+    fig, ax = _ejes(f'Minutos por mes, por etapa (límite: {limite_minutos} min)', tema)
     base = pd.Series(0.0, index=minutos.index)
-    for i, etapa in enumerate(etapas):
-        ax.bar(range(len(minutos)), minutos[etapa], bottom=base, width=0.6, color=_COLORES[i],
-               edgecolor='white', linewidth=0.8, label=etapa)
+    for etapa in etapas:
+        ax.bar(range(len(minutos)), minutos[etapa], bottom=base, width=0.6, color=t['etapas'][etapa],
+               edgecolor=t['fondo'], linewidth=0.8, label=etapa)
         base += minutos[etapa]
-    ax.axhline(limite_minutos, color=_LIMITE, linewidth=1.5, linestyle='--')
-    ax.text(len(minutos) - 0.5, limite_minutos, f' límite {limite_minutos} min', color=_TEXTO_2,
+    ax.axhline(limite_minutos, color=t['limite'], linewidth=1.5, linestyle='--')
+    ax.text(len(minutos) - 0.5, limite_minutos, f' límite {limite_minutos} min', color=t['texto_2'],
             fontsize=8, va='bottom', ha='right')
     ax.set_ylim(0, max(limite_minutos, base.max()) * 1.15)
     _meses_en_eje(ax, list(minutos.index))
-    _leyenda(ax)
-    return _a_html(fig, 'Minutos por mes, por etapa')
+    _leyenda(ax, tema)
+    return _a_html(fig, 'Minutos por mes, por etapa', tema)
 
 
 _PLANTILLA = """<!doctype html>
@@ -350,6 +367,7 @@ table.alertas td {{ text-align: left; }}
 table.alertas td:last-child {{ max-width: 40rem; }}
 figure {{ margin: 0 0 1.5rem; }}
 figure img {{ max-width: 100%; }}
+figure.g-oscuro {{ display: none; }}
 </style></head>
 <body>
 <h1>Reporte del pipeline · hasta {mes}</h1>
@@ -427,7 +445,9 @@ def _datos_dashboard(mes, bd, cfg, corrida=None):
     tiempos, reentrenos = _operacion(bd, corrida)
     return {
         'metricas': [{'mes_curva': _ym(r.mes), 'estrategia': r.estrategia, 'auc': float(r.auc),
-                      'ganancia': float(r.ganancia_n) / 1e6, 'corte_n': int(r.n)}
+                      'ganancia': float(r.ganancia_n) / 1e6, 'corte_n': int(r.n),
+                      # La ganancia con el N con que se mandó ese mes (en los tests no hay)
+                      'ganancia_usada': None if pd.isna(r.ganancia_usada) else float(r.ganancia_usada) / 1e6}
                      for r in metricas.itertuples()],
         'corridas': corridas,
         'avisos': [] if avisos is None else [{'mes': _ym(a.mes_corrida), 'texto': f'{a.etapa}: {a.detalle}'}
@@ -559,17 +579,17 @@ td{font-variant-numeric:tabular-nums}tr:hover td{background:var(--hov)}
 .bd{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600}
 .bd.r{background:var(--bdr-bg);color:var(--al-tx)}.bd.a{background:var(--bda-bg);color:var(--bda-tx)}
 .bar{display:inline-block;width:160px;background:var(--line);border-radius:4px;vertical-align:middle}.bar i{display:block;height:8px;border-radius:4px}
-figure{margin:0 0 1.5rem}figure img{max-width:100%;background:#fff;border-radius:10px;padding:8px}#p5 h2{margin-top:1.5rem}
+figure{margin:0 0 1.5rem}figure img{max-width:100%}.g-claro{display:none}body.claro .g-oscuro{display:none}body.claro .g-claro{display:block}#p5 h2{margin-top:1.5rem}
 </style></head><body>
 <header class="top">__LOGO__<div class="tt"><h1>Reporte del pipeline</h1><div class="mut" id="sub"></div></div><button id="tema" class="tema" onclick="cambiarTema()"></button></header><div class="acc"></div>
 <div class="filtro"><label for="fdesde">Desde</label><select id="fdesde" onchange="rango(this.value,null)"></select><label for="fhasta">Hasta</label><select id="fhasta" onchange="rango(null,this.value)"></select><button id="ftodos" onclick="rango('todos')">Todos los meses</button><span id="fnota" class="mut"></span></div>
 <div id="resumen"></div>
-<div class="tabs"><button id="t1" class="on" onclick="tab(1)">Modelos y cortes</button><button id="t2" onclick="tab(2)">Calidad de datos</button><button id="t4" onclick="tab(4)">Operación</button><button id="t5" onclick="tab(5)">Tablas del reporte</button></div>
+<div class="tabs"><button id="t1" class="on" onclick="tab(1)">Modelos</button><button id="t2" onclick="tab(2)">Calidad de datos</button><button id="t4" onclick="tab(4)">Operación</button><button id="t5" onclick="tab(5)">Tablas del reporte</button></div>
 <div id="p1"><div id="alerta"></div><div class="chips" id="chips"></div>
 <div class="card"><div id="btns"></div><svg id="chart" viewBox="0 0 760 320"></svg>
 <div class="mut" id="nota1"></div></div>
 <div class="card"><h2>Ganancia acumulada según cuántos clientes se envían</h2><div id="cbtns"></div><svg id="cchart" viewBox="0 0 760 320"></svg>
-<div class="mut">Las líneas punteadas marcan el corte N de cada estrategia (máximo de la curva suavizada).</div></div>
+<div class="mut">Las líneas punteadas marcan el corte N de cada estrategia (máximo de la curva suavizada). La roja, el N efectivo: con el que de verdad se mandó ese mes, el del campeón (en el calentamiento no hay). El zoom siempre llega a mostrar todos los N.</div></div>
 <div class="card"><h2>Brecha entre estrategias contra el margen del campeón</h2><svg id="gchart" viewBox="0 0 760 300"></svg><div class="mut" id="gnota"></div></div>
 <div class="card tw"><h2>Métricas de cada curva</h2><table id="tabla"></table></div></div>
 <div id="p2" style="display:none"><div id="p2a"></div>
@@ -591,10 +611,13 @@ const pc=v=>v==null?'–':nf(100*v,1)+'%';
 const EST=[...new Set(D.metricas.map(r=>r.estrategia))].sort();
 /* Paleta violeta y verde: una por tema, en orden fijo (A, B, C, D) */
 const PALS={oscuro:['#9b5cff','#3ddc84','#cdb4ff','#a7f3c4','#6d28d9'],claro:['#6d28d9','#059669','#a78bfa','#34d399','#3b0764']};
+/* Etapas: una paleta propia, con un color fijo por etapa y bien distintos entre sí (sin rojo: es el del límite) */
+const ETAPAS={oscuro:{validar:'#38bdf8',actualizar:'#3ddc84',evaluar:'#fbbf24',predecir:'#9b5cff',reportar:'#e879f9'},
+ claro:{validar:'#0284c7',actualizar:'#059669',evaluar:'#d97706',predecir:'#6d28d9',reportar:'#c026d3'}};
 let TEMA='oscuro';
 const pal=()=>PALS[TEMA],col=e=>pal()[Math.max(0,EST.indexOf(e))%4];
 const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim();
-const METR={auc:{t:'AUC',f:v=>nf(v,4)},ganancia:{t:'Ganancia en su N (millones de $)',f:v=>nf(v,1)},corte_n:{t:'Corte N (clientes a enviar)',f:fmt}};
+const METR={auc:{t:'AUC',f:v=>nf(v,4)},ganancia_usada:{t:'Ganancia con el N enviado (millones de $)',f:v=>nf(v,1)},corte_n:{t:'Corte N (clientes a enviar)',f:fmt}};
 const meses=[...new Set(D.metricas.map(r=>r.mes_curva))].sort();
 const get=(e,m)=>D.metricas.find(r=>r.estrategia===e&&r.mes_curva===m);
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -691,9 +714,9 @@ function chips(){
   const pn=CO.filter(r=>r.n_enviado!=null&&enR(r.mes)&&r.mes<=U.mes);
   h+=chip('Clientes a enviar (corte N)',U.n_enviado==null?'–':fmt(U.n_enviado),
    (U.n_enviado!=null&&pn.length>1?delta(U.n_enviado,pn[pn.length-2].n_enviado,'neutro','pct'):'<span></span>')+spark(pn.map(r=>r.n_enviado),css('--mut')),'contra la corrida anterior');
-  if(!cal){const gs=meses.filter(m=>m<=MC&&enC(m)).map(m=>get(c,m)).filter(Boolean),u=gs[gs.length-1],a=gs[gs.length-2];
-   if(u)h+=chip('Ganancia de '+esc(c)+' · curva de '+lab(u.mes_curva),nf(u.ganancia,1)+' M',
-    (a?delta(u.ganancia,a.ganancia,'bueno','pct'):'<span></span>')+spark(gs.map(r=>r.ganancia),col(c)),'millones de $, en su N, contra la curva anterior')}
+  if(!cal){const gs=meses.filter(m=>m<=MC&&enC(m)).map(m=>get(c,m)).filter(r=>r&&r.ganancia_usada!=null),u=gs[gs.length-1],a=gs[gs.length-2];
+   if(u)h+=chip('Ganancia efectiva de '+esc(c)+' · en '+lab(sumarMes(u.mes_curva,2))+', calculada en '+lab(u.mes_curva),nf(u.ganancia_usada,1)+' M',
+    (a?delta(u.ganancia_usada,a.ganancia_usada,'bueno','pct'):'<span></span>')+spark(gs.map(r=>r.ganancia_usada),col(c)),'millones de $, con el N enviado, contra la curva anterior')}
  }
  EST.forEach(e=>{const gs=meses.filter(m=>m<=MC&&enC(m)).map(m=>get(e,m)).filter(Boolean),u=gs[gs.length-1],a=gs[gs.length-2];
   if(u)h+=chip('AUC '+esc(e)+' · curva de '+lab(u.mes_curva),nf(u.auc,4),(a?delta(u.auc,a.auc,'bueno','pts'):'<span></span>')+spark(gs.map(r=>r.auc),col(e)),'contra la curva anterior')});
@@ -705,7 +728,7 @@ function tablaMetricas(){
 }
 
 /* ---- Gráfico de líneas: keys = meses (yyyy-mm), series = [{n,c,v:[...],d,k}], f = formato,
-        op = {yt: título del eje, hl: líneas de referencia, pre: prefijo del tooltip, sinLey, rot,
+        op = {yt: título del eje, hl: líneas de referencia, pre: prefijo del tooltip, sinLey, rot, cero: escala simétrica con el 0 en el medio,
         sel: el mes que corresponde a la corrida elegida}. Con un solo mes en el filtro, el mismo
         gráfico pasa a barras con los valores de op.sel ---- */
 const W=760,ML=64,MR=100,MT=30;
@@ -743,11 +766,12 @@ function dibLc(s){
  const vals=series.flatMap(o=>o.v.filter(x=>x!=null)).concat((op.hl||[]).map(l=>l.v));
  if(!vals.length||!xs.length){s.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="currentColor" opacity=".6">Sin datos para mostrar</text>`;return}
  let lo=Math.min(...vals),hi=Math.max(...vals);if(lo===hi){lo-=1;hi+=1}
+ if(op.cero){const m=Math.max(Math.abs(lo),Math.abs(hi))||1;lo=-m;hi=m}   /* escala simétrica: el 0 queda en la línea del medio */
  const p=(hi-lo)*.1;lo-=p;hi+=p;
  const n=xs.length,X=i=>ML+(n>1?i*(W-ML-MR)/(n-1):(W-ML-MR)/2),Y=v=>MT+(hi-v)*(H-MT-MB)/(hi-lo);
  h+=ejeY(op.yt);
  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;
-  h+=`<line x1="${ML}" x2="${W-MR}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity=".12"/><text x="${ML-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${f(v)}</text>`}
+  h+=`<line x1="${ML}" x2="${W-MR}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity="${op.cero&&k===2?.5:.12}"/><text x="${ML-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${f(v)}</text>`}
  const paso=Math.ceil(n/10);
  xs.forEach((x,i)=>{if(i%paso===0)h+=`<text x="${X(i)}" y="${H-10}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".7">${x}</text>`});
  (op.hl||[]).forEach(l=>h+=`<line x1="${ML}" x2="${W-MR}" y1="${Y(l.v)}" y2="${Y(l.v)}" stroke="${l.c}" stroke-dasharray="5 4"/><text x="${W-MR}" y="${Y(l.v)-5}" text-anchor="end" font-size="11" fill="currentColor" opacity=".8">${l.t}</text>`);
@@ -778,7 +802,7 @@ function dibBarras(s){
  s.innerHTML=h;
 }
 
-/* ---- Pestaña 1: modelos y cortes ---- */
+/* ---- Pestaña 1: modelos ---- */
 function ui(){
  $('btns').innerHTML=Object.keys(METR).map(k=>`<button class="${k===metric?'on':''}" onclick="metric='${k}';ui()">${METR[k].t}</button>`).join('')+
   EST.map(e=>`<button style="${oculta[e]?'opacity:.4':''}" onclick="oculta['${e}']=!oculta['${e}'];ui()">${pt(col(e))}Estrategia ${esc(e)}</button>`).join('');
@@ -801,22 +825,38 @@ function curva(){
 function drawCurva(){
  const rs=CV.filter(r=>r.mes_curva===cm),H=320,MB=46;let h='';
  if(!rs.length){sv2.innerHTML='<text x="380" y="160" text-anchor="middle" fill="currentColor" opacity=".6">Sin curvas para mostrar</text>';return}
+ /* Los N que se marcan: el corte de cada estrategia y el N con que de verdad se mandó ese mes (el
+    del campeón; en el calentamiento no hay). Sus rótulos van en una franja arriba de las curvas */
+ const ce=CO.find(r=>r.mes===cm),ne=ce&&!enCalent(ce)?ce.n_enviado:null;
+ const marcas=rs.map(r=>({x:(get(r.estrategia,cm)||{}).corte_n,c:col(r.estrategia),t:'N '+r.estrategia+' = '})).concat(
+  ne!=null?[{x:ne,c:css('--rojo'),t:'N enviado ('+ce.modelo_output+') = ',w:1.5}]:[]).filter(m=>m.x!=null);
  leyenda(sv2,rs.map(r=>({n:'Estrategia '+r.estrategia,c:col(r.estrategia)})));
- const xmax=cxmax=zoom||Math.max(...rs.map(r=>r.n[r.n.length-1]));
+ /* El zoom nunca deja afuera un N marcado: llega por lo menos hasta el mayor N más un 20% */
+ const total=Math.max(...rs.map(r=>r.n[r.n.length-1]));
+ const xmax=cxmax=zoom?Math.min(total,Math.max(zoom,1.2*Math.max(0,...marcas.map(m=>m.x)))):total;
  const pts=rs.map(r=>({e:r.estrategia,p:r.n.map((x,i)=>[x,r.g[i]]).filter(a=>a[0]<=xmax)}));
  const ys=pts.flatMap(o=>o.p.map(a=>a[1]));
  let lo=Math.min(0,...ys),hi=Math.max(0,...ys);const pad=(hi-lo)*.08||1;lo-=pad;hi+=pad;
- const X=v=>ML+v/xmax*(W-ML-MR),Y=v=>MT+(hi-v)*(H-MT-MB)/(hi-lo);
+ const X=v=>ML+v/xmax*(W-ML-MR);
+ /* Rótulos de los N: cada uno centrado sobre su línea (corrido hacia adentro si no entra), en el
+    primer renglón donde no pisa a otro. Los renglones arrancan debajo del título del eje (R0) y
+    las curvas, debajo de los renglones */
+ const RE=16,filas=[],rot=marcas.filter(m=>m.x<=xmax).map(m=>({...m,s:m.t+fmt(m.x)})).sort((a,b)=>a.x-b.x);
+ rot.forEach(m=>{const w=m.s.length*6.8+10;m.cx=Math.min(Math.max(X(m.x),ML+w/2),W-6-w/2);
+  let f=filas.findIndex(fin=>fin<=m.cx-w/2);if(f<0){f=filas.length;filas.push(0)}filas[f]=m.cx+w/2;m.f=f});
+ const R0=20,MTc=Math.max(MT,R0+8+RE*filas.length),Y=v=>MTc+(hi-v)*(H-MTc-MB)/(hi-lo);
  h+=ejeY('Ganancia acumulada (millones de $)');
  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,xv=xmax*k/4;
   h+=`<line x1="${ML}" x2="${W-MR}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity=".12"/><text x="${ML-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${nf(v,0)} M</text><text x="${X(xv)}" y="${H-MB+18}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".7">${fmt(xv)}</text>`}
  h+=`<text x="${(ML+W-MR)/2}" y="${H-4}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".65">Clientes enviados (ordenados por probabilidad)</text>`;
  h+=`<line x1="${ML}" x2="${W-MR}" y1="${Y(0)}" y2="${Y(0)}" stroke="currentColor" opacity=".5"/>`;
- if(chov!==null)h+=`<line x1="${X(chov)}" x2="${X(chov)}" y1="${MT}" y2="${H-MB}" stroke="currentColor" opacity=".3"/>`;
- pts.forEach((o,j)=>{h+=`<polyline fill="none" stroke="${col(o.e)}" stroke-width="2.5" stroke-linejoin="round" points="${o.p.map(a=>X(a[0])+','+Y(a[1])).join(' ')}"/>`;
-  const m=get(o.e,cm);
-  if(m&&m.corte_n<=xmax)h+=`<line x1="${X(m.corte_n)}" x2="${X(m.corte_n)}" y1="${MT}" y2="${H-MB}" stroke="${col(o.e)}" stroke-dasharray="5 4"/><text x="${X(m.corte_n)+5}" y="${MT+12+14*j}" font-size="12" fill="currentColor">N ${esc(o.e)} = ${fmt(m.corte_n)}</text>`});
- h+=rotulos(pts.filter(o=>o.p.length).map(o=>({y:Y(o.p[o.p.length-1][1]),t:o.e+' '+nf(o.p[o.p.length-1][1],1)+' M',c:col(o.e)})),W-MR,H-MB);
+ if(chov!==null)h+=`<line x1="${X(chov)}" x2="${X(chov)}" y1="${MTc}" y2="${H-MB}" stroke="currentColor" opacity=".3"/>`;
+ pts.forEach(o=>h+=`<polyline fill="none" stroke="${col(o.e)}" stroke-width="2.5" stroke-linejoin="round" points="${o.p.map(a=>X(a[0])+','+Y(a[1])).join(' ')}"/>`);
+ /* Cada N: su línea punteada desde su rótulo hasta el eje, una marquita sobre el eje y el rótulo,
+    con un halo del color del fondo para que se lea encima de cualquier cosa */
+ rot.forEach(m=>{const yt=R0+RE*(m.f+1);
+  h+=`<line x1="${X(m.x)}" x2="${X(m.x)}" y1="${yt+4}" y2="${H-MB}" stroke="${m.c}" stroke-width="${m.w||1}" stroke-dasharray="5 4"/><path d="M${X(m.x)-5},${H-MB+7} L${X(m.x)+5},${H-MB+7} L${X(m.x)},${H-MB} Z" fill="${m.c}"/>`});
+ rot.forEach(m=>h+=`<text x="${m.cx}" y="${R0+RE*(m.f+1)}" text-anchor="middle" font-size="12" font-weight="600" fill="${m.c}" stroke="${css('--card')}" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${esc(m.s)}</text>`);
  sv2.innerHTML=h;sv2._pts=pts;
 }
 sv2.addEventListener('pointermove',ev=>{const r=sv2.getBoundingClientRect(),pts=sv2._pts;if(!pts)return;
@@ -827,7 +867,7 @@ sv2.addEventListener('pointerleave',()=>{chov=null;tip.style.display='none';draw
 function brecha(){
  const ref=EST[0],mg=nf(D.margen*100,1);
  lc('gchart',meses,EST.slice(1).map(e=>({n:e+' vs '+ref,c:col(e),v:meses.map(m=>{const a=get(ref,m),b=get(e,m);return a&&b&&a.ganancia?(b.ganancia/a.ganancia-1)*100:null})})),
-  v=>nf(v,1)+'%',{yt:'Diferencia de ganancia contra '+ref+' (%)',pre:'Curva de ',sel:MC,en:enC,hl:[{v:D.margen*100,c:css('--ver'),t:'+'+mg+'%'},{v:-D.margen*100,c:css('--vio'),t:'−'+mg+'%'}]});
+  v=>nf(v,1)+'%',{yt:'Diferencia de ganancia contra '+ref+' (%)',pre:'Curva de ',sel:MC,en:enC,cero:1,hl:[{v:D.margen*100,c:css('--ver'),t:'+'+mg+'%'},{v:-D.margen*100,c:css('--vio'),t:'−'+mg+'%'}]});
  $('gnota').textContent='Ganancia de cada estrategia contra la de '+ref+', cada una en su N. Por encima de la línea +'+mg+'%, la retadora le gana al campeón por más del margen: es lo que mira la regla R1 + margen.';
 }
 
@@ -847,7 +887,7 @@ function calidad(){
   chip('Variables rotas',V.rotas.length)+chip('Drift alerta / info',dalto.length+' / '+(V.drift.length-dalto.length))+chip('Columnas faltantes',V.faltantes.length)+'</div>';
  h+='<div class="card tw"><h2>Variables rotas</h2>'+(V.rotas.length?'<table><tr><th>Variable</th><th>Detalle</th><th>Se neutraliza</th></tr>'+
   V.rotas.map(v=>`<tr><td>${esc(v.variable)}</td><td style="text-align:left">${esc(v.detalle)}</td><td><span class="bd r">${v.neutraliza?'sí':'no'}</span></td></tr>`).join('')+'</table>':'<span class="mut">Ninguna.</span>')+'</div>';
- h+='<div class="card tw"><h2>Drift contra 2019 (PSI)</h2><div class="mut" style="margin-bottom:6px">Solo se registran las variables con PSI desde '+nf(C.psi_info,2)+' (info); desde '+nf(C.psi_alerta,2)+' es alerta. Se muestran las 15 con más drift.</div>'+
+ h+='<div class="card tw"><h2>Drift: cuánto cambió cada variable respecto de 2019 (PSI)</h2><div class="mut" style="margin-bottom:6px">Solo se registran las variables con PSI desde '+nf(C.psi_info,2)+' (info); desde '+nf(C.psi_alerta,2)+' es alerta. Se muestran las 15 con más drift.</div>'+
   (V.drift.length?'<table><tr><th>Variable</th><th>PSI</th><th></th><th>Nivel</th></tr>'+V.drift.slice(0,15).map(v=>{const al=v.nivel==='ALERTA';
    return `<tr><td>${esc(v.variable)}</td><td>${nf(v.psi,3)}</td><td><span class="bar"><i style="width:${Math.min(100,v.psi/0.5*100)}%;background:var(${al?'--rojo':'--ambar'})"></i></span></td><td><span class="bd ${al?'r':'a'}">${v.nivel}</span></td></tr>`}).join('')+'</table>':'<span class="mut">Ninguna superó el umbral.</span>')+'</div>';
  const li=(t,a,b)=>`<div style="margin:4px 0"><span class="bd ${b}">${t}</span> ${a.length?a.map(esc).join(', '):'<span class="mut">ninguna</span>'}</div>`;
@@ -860,12 +900,12 @@ function oper(){
  const T=D.tiempos,tm=[...new Set(T.map(r=>r.mes))].sort();
  const ET=['validar','actualizar','evaluar','predecir','reportar'].filter(e=>T.some(r=>r.etapa===e));
  const seg=(e,m)=>{const r=T.find(r=>r.etapa===e&&r.mes===m);return r?r.segundos/60:null};
- const S=ET.map((e,i)=>({n:e,c:pal()[i],v:tm.map(m=>seg(e,m))}));
+ const S=ET.map(e=>({n:e,c:ETAPAS[TEMA][e],v:tm.map(m=>seg(e,m))}));
  S.push({n:'total',c:css('--txt'),v:tm.map(m=>{const x=ET.map(e=>seg(e,m)).filter(v=>v!=null);return x.length?x.reduce((a,b)=>a+b,0):null})});
  lc('tchart',tm,S,v=>nf(v,1)+' min',{yt:'Minutos',sel:U?U.mes:undefined,en:enR,hl:[{v:D.limite,c:css('--rojo'),t:'límite '+D.limite+' min'}]});
  const RE=D.reentrenos.filter(r=>enR(r.mes));
- $('rtabla').innerHTML=RE.length?'<tr><th>Corrida</th><th>Estrategia</th><th>Meses de entrenamiento</th><th>Segundos</th></tr>'+
-  RE.slice().sort((a,b)=>desc(a.mes,b.mes)).map(r=>`<tr><td>${lab(r.mes)}</td><td>${pt(col(r.estrategia))}${esc(r.estrategia)}</td><td>${esc(r.meses)}</td><td>${nf(r.segundos,1)}</td></tr>`).join(''):'<tr><td>'+(todos()?'Todavía no hubo reentrenamientos.':'No hubo reentrenamientos en estas corridas.')+'</td></tr>';
+ $('rtabla').innerHTML=RE.length?'<tr><th>Corrida</th><th>Estrategia</th><th>Meses de entrenamiento</th><th>Minutos</th></tr>'+
+  RE.slice().sort((a,b)=>desc(a.mes,b.mes)).map(r=>`<tr><td>${lab(r.mes)}</td><td>${pt(col(r.estrategia))}${esc(r.estrategia)}</td><td>${esc(r.meses)}</td><td>${nf(r.segundos/60,1)}</td></tr>`).join(''):'<tr><td>'+(todos()?'Todavía no hubo reentrenamientos.':'No hubo reentrenamientos en estas corridas.')+'</td></tr>';
 }
 
 /* ---- Tema: oscuro o claro (se recuerda en el navegador) ---- */
