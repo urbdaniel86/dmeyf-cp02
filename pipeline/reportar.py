@@ -4,8 +4,9 @@ Arma el reporte acumulativo en reportes/ (reportes/reporte_pipeline.html, que qu
 y el commit publica). Es un dashboard interactivo: un solo HTML con los datos adentro (se abre
 con doble clic, sin servidor ni internet), con filtro de meses (todos, un rango o uno solo) y
 fondo oscuro o claro. Solapas:
-- Modelos (con clase, de M-2): resumen de la corrida, AUC, ganancia con el N enviado y N de
-  cada estrategia, curva de ganancia acumulada y brecha contra el margen del campeón.
+- Modelos (con clase, de M-2): resumen de la corrida, ganancia con el N enviado, N y AUC de
+  cada estrategia, curva de ganancia acumulada y brecha de las retadoras contra el margen del
+  campeón.
 - Calidad de datos (sin clase, de M): lo que registró validar (variables rotas, drift,
   columnas) y la tasa de bajas de cada mes con clase.
 - Operación: minutos por etapa contra el límite, reentrenamientos.
@@ -147,10 +148,10 @@ def _bloque_avisos(avisos, mes):
 # Columnas del bloque de modelos: (columna, título, formato). Cada una sale una vez por
 # estrategia, una al lado de la otra, para comparar A con B en la misma medida
 _MEDIDAS = [('auc', 'AUC', '{:.4f}'),
-            ('n', 'N ese mes (Mes)', '{:,.0f}'),
-            ('n_usado', 'N enviado (Mes-2)', '{:,.0f}'),
-            ('optima', 'ganancia N ese mes (Mes)', '{:,.1f}'),
-            ('real', 'ganancia N enviado (Mes-2)', '{:,.1f}'),
+            ('n', 'N ese mes', '{:,.0f}'),
+            ('n_usado', 'N enviado (de M-2)', '{:,.0f}'),
+            ('optima', 'ganancia con N ese mes', '{:,.1f}'),
+            ('real', 'ganancia con N enviado', '{:,.1f}'),
             ('perdida', 'pérdida', '{:,.1f}'),
             ('perdida_pct', 'pérdida (%)', '{:.1f}%')]
 
@@ -240,6 +241,7 @@ def _bloque_operacion(tiempos, limite_minutos):
     if tiempos is None or tiempos.empty:
         return '<p>Todavía no hay tiempos registrados.</p>'
     tabla = tiempos.pivot_table(index='mes_corrida', columns='etapa', values='segundos', aggfunc='last')
+    tabla.columns.name = None   # si no, to_html deja una columna "etapa" vacía
     grafico = _grafico_seguro(_grafico_tiempos, tabla, limite_minutos)
     tabla['total (min)'] = tabla.sum(axis=1) / 60
     return grafico + _tabla(tabla.reset_index().rename(columns={'mes_corrida': 'mes'}))
@@ -600,7 +602,7 @@ figure{margin:0 0 1.5rem}figure img{max-width:100%}.g-claro{display:none}body.cl
 <div class="mut">Porcentaje de clientes que resultaron BAJA+2 y BAJA+1 en cada mes con clase. Si cambia mucho de un mes a otro, cambió el problema aunque los modelos estén bien.</div></div></div>
 <div id="p4" style="display:none">
 <div class="card"><h2>Minutos por etapa</h2><svg id="tchart" viewBox="0 0 760 300"></svg>
-<div class="mut">Cada corrida, contra el límite de la consigna. No incluye la etapa reportar ni el commit.</div></div>
+<div class="mut">Cada corrida, contra el límite de la consigna. No incluye el commit, y en la última corrida tampoco la etapa reportar: el reporte se arma antes de que termine.</div></div>
 <div class="card tw"><h2>Reentrenamientos</h2><table id="rtabla"></table></div></div>
 <div id="p5" style="display:none"><div class="card tw">__REPORTE__</div></div>
 <div id="tip"></div>
@@ -620,7 +622,8 @@ const ETAPAS={oscuro:{validar:'#38bdf8',actualizar:'#3ddc84',evaluar:'#fbbf24',p
 let TEMA='oscuro';
 const pal=()=>PALS[TEMA],col=e=>pal()[Math.max(0,EST.indexOf(e))%4];
 const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim();
-const METR={auc:{t:'AUC',f:v=>nf(v,4)},ganancia_usada:{t:'Ganancia con el N enviado (millones de $)',f:v=>nf(v,1)},corte_n:{t:'Corte N (clientes a enviar)',f:fmt}};
+/* La ganancia va primero: es con lo que se decide. El AUC queda como referencia */
+const METR={ganancia_usada:{t:'Ganancia con el N enviado (millones de $)',f:v=>nf(v,1)},corte_n:{t:'Corte N (clientes a enviar)',f:fmt},auc:{t:'AUC',f:v=>nf(v,4)}};
 const meses=[...new Set(D.metricas.map(r=>r.mes_curva))].sort();
 const get=(e,m)=>D.metricas.find(r=>r.estrategia===e&&r.mes_curva===m);
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -628,7 +631,7 @@ const $=id=>document.getElementById(id);
 const desc=(a,b)=>a<b?1:a>b?-1:0;
 const pt=c=>`<span class="pt" style="background:${c}"></span>`;
 const tip=$('tip');
-let metric='auc',oculta={};
+let metric='ganancia_usada',oculta={};
 function verTip(ev,h){tip.innerHTML=h;tip.style.display='block';tip.style.left=Math.min(ev.clientX+14,innerWidth-tip.offsetWidth-10)+'px';tip.style.top=ev.clientY+14+'px'}
 const fila=(c,n,v)=>`<br><span style="color:${c}">●</span> ${esc(n)}: ${v}`;
 function tab(n){for(const i of [1,2,4,5]){$('p'+i).style.display=i===n?'block':'none';$('t'+i).className=i===n?'on':''}}
@@ -676,20 +679,25 @@ function resumen(){
  if(enCalent(U))L.push(it('vio','Calentamiento de 2019: las estrategias todavía no compiten.'));
  else{
   const verbo=enCalent(UP)?'arranca como campeona':UP.modelo_output===c?'sigue campeona':'pasa a ser campeona (antes '+esc(UP.modelo_output)+')';
-  const mc=MC,gc=get(c,mc),otras=EST.filter(e=>e!==c&&get(e,mc));
+  /* La misma cuenta que evaluar.py: retadora contra campeón anterior, sobre la ganancia del
+     campeón anterior (así el % coincide con el del log) */
+  const mc=MC,ant=enCalent(UP)?c:UP.modelo_output,ga=get(ant,mc),pc2=(a,b)=>nf(100*(a/b-1),1)+'%';
   let t=`<b>${esc(c)}</b> ${verbo}`;
-  if(gc&&otras.length){
-   const o=otras.reduce((a,b)=>get(b,mc).ganancia>get(a,mc).ganancia?b:a),d=gc.ganancia/get(o,mc).ganancia-1;
-   t+=d>=0?`: supera a ${esc(o)} por <b>${nf(d*100,1)}%</b> en la curva de ${lab(mc)} (margen ${mg}).`
-          :`: ${esc(o)} la supera por <b>${nf(-d*100,1)}%</b> en la curva de ${lab(mc)}${-d<=D.margen?', sin pasar el margen de '+mg:''}.`;
-  }else t+='.';
+  if(ga&&c!==ant&&get(c,mc))t+=`: superó a ${esc(ant)} por <b>${pc2(get(c,mc).ganancia,ga.ganancia)}</b> en la curva de ${lab(mc)}, más que el margen de ${mg}.`;
+  else{const otras=EST.filter(e=>e!==ant&&get(e,mc));
+   if(ga&&otras.length){const o=otras.reduce((a,b)=>get(b,mc).ganancia>get(a,mc).ganancia?b:a),d=get(o,mc).ganancia/ga.ganancia-1;
+    t+=d>0?`: ${esc(o)} la supera por <b>${pc2(get(o,mc).ganancia,ga.ganancia)}</b> en la curva de ${lab(mc)}, sin pasar el margen de ${mg}.`
+          :`: la mejor retadora, ${esc(o)}, queda a <b>${pc2(get(o,mc).ganancia,ga.ganancia)}</b> en la curva de ${lab(mc)} (para pasar necesita más de ${mg}).`}
+   else t+='.'}
   L.push(it('vio',t));
  }
  if(U.n_enviado!=null)L.push(it('ver',`Se envían <b>${fmt(U.n_enviado)}</b> clientes.`));
  const V=valDe(U.mes);
  if(V){
   const r=V.rotas,s=r.length>1?'s':'',falt=V.faltantes.length?V.faltantes.length+' columna(s) faltante(s)':'';
-  L.push(r.length?it('rojo',`<b>${r.length}</b> variable${s} rota${s} neutralizada${s} (${r.map(x=>esc(x.variable)).join(', ')})${falt?' y '+falt:''}.`)
+  /* Hasta 5 se nombran; más, solo la cantidad (la lista está en Calidad de datos) */
+  const cuales=r.length<=5?' ('+r.map(x=>esc(x.variable)).join(', ')+')':' (el detalle, en Calidad de datos)';
+  L.push(r.length?it('rojo',`<b>${r.length}</b> variable${s} rota${s} neutralizada${s}${cuales}${falt?' y '+falt:''}.`)
                  :it(falt?'ambar':'ver','Datos sin variables rotas'+(falt?', pero con '+falt:'')+'.'));
  }
  const T=D.tiempos.filter(t=>t.mes===U.mes);
@@ -735,6 +743,14 @@ function tablaMetricas(){
         sel: el mes que corresponde a la corrida elegida}. Con un solo mes en el filtro, el mismo
         gráfico pasa a barras con los valores de op.sel ---- */
 const W=760,ML=64,MR=100,MT=30;
+/* Escala con marcas redondas (1, 2, 2,5 o 5 por una potencia de 10) que cubre de lo a hi, con
+   unas 4 divisiones. Devuelve los extremos ya redondeados y las marcas */
+function escala(lo,hi,div){
+ const crudo=(hi-lo)/(div||4)||1,p=Math.pow(10,Math.floor(Math.log10(crudo))),r=crudo/p;
+ const paso=(r<=1?1:r<=2?2:r<=2.5?2.5:r<=5?5:10)*p,a=Math.floor(lo/paso+1e-9)*paso,b=Math.ceil(hi/paso-1e-9)*paso,t=[];
+ for(let v=a;v<=b+paso/2;v+=paso)t.push(+v.toFixed(10));
+ return {lo:a,hi:b,t};
+}
 function leyenda(s,series){
  let L=s.previousElementSibling;
  if(!L||!L.classList.contains('ley')){L=document.createElement('div');L.className='ley';s.before(L)}
@@ -769,12 +785,15 @@ function dibLc(s){
  const vals=series.flatMap(o=>o.v.filter(x=>x!=null)).concat((op.hl||[]).map(l=>l.v));
  if(!vals.length||!xs.length){s.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="currentColor" opacity=".6">Sin datos para mostrar</text>`;return}
  let lo=Math.min(...vals),hi=Math.max(...vals);if(lo===hi){lo-=1;hi+=1}
+ const positivos=lo>=0;
  if(op.cero){const m=Math.max(Math.abs(lo),Math.abs(hi))||1;lo=-m;hi=m}   /* escala simétrica: el 0 queda en la línea del medio */
- const p=(hi-lo)*.1;lo-=p;hi+=p;
+ const p=(hi-lo)*.05;lo-=p;hi+=p;
+ if(positivos&&!op.cero&&lo<0)lo=0;   /* si todo es positivo, el eje no baja de 0 */
+ const esc_=escala(lo,hi);lo=esc_.lo;hi=esc_.hi;
  const n=xs.length,X=i=>ML+(n>1?i*(W-ML-MR)/(n-1):(W-ML-MR)/2),Y=v=>MT+(hi-v)*(H-MT-MB)/(hi-lo);
  h+=ejeY(op.yt);
- for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;
-  h+=`<line x1="${ML}" x2="${W-MR}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity="${op.cero&&k===2?.5:.12}"/><text x="${ML-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${f(v)}</text>`}
+ esc_.t.forEach(v=>{
+  h+=`<line x1="${ML}" x2="${W-MR}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity="${op.cero&&Math.abs(v)<1e-9?.5:.12}"/><text x="${ML-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${f(v)}</text>`});
  const paso=Math.ceil(n/10);
  xs.forEach((x,i)=>{if(i%paso===0)h+=`<text x="${X(i)}" y="${H-10}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".7">${x}</text>`});
  (op.hl||[]).forEach(l=>h+=`<line x1="${ML}" x2="${W-MR}" y1="${Y(l.v)}" y2="${Y(l.v)}" stroke="${l.c}" stroke-dasharray="5 4"/><text x="${W-MR}" y="${Y(l.v)-5}" text-anchor="end" font-size="11" fill="currentColor" opacity=".8">${l.t}</text>`);
@@ -844,7 +863,9 @@ function drawCurva(){
  const xmax=cxmax=zoom?Math.min(total,Math.max(zoom,1.2*Math.max(0,...marcas.map(m=>m.x)))):total;
  const pts=rs.map(r=>({e:r.estrategia,p:r.n.map((x,i)=>[x,r.g[i]]).filter(a=>a[0]<=xmax)}));
  const ys=pts.flatMap(o=>o.p.map(a=>a[1]));
- let lo=Math.min(0,...ys),hi=Math.max(0,...ys);const pad=(hi-lo)*.08||1;lo-=pad;hi+=pad;
+ let lo=Math.min(0,...ys),hi=Math.max(0,...ys);const pad=(hi-lo)*.04||1;
+ const ey=escala(lo<0?lo-pad:0,hi+pad);lo=ey.lo;hi=ey.hi;
+ const ex=escala(0,xmax).t.filter(v=>v<=xmax);
  const X=v=>ML+v/xmax*(W-ML-MR);
  /* Rótulos de los N: cada uno centrado sobre su línea (corrido hacia adentro si no entra), en el
     primer renglón donde no pisa a otro. Los renglones arrancan debajo del título del eje (R0) y
@@ -854,8 +875,8 @@ function drawCurva(){
   let f=filas.findIndex(fin=>fin<=m.cx-w/2);if(f<0){f=filas.length;filas.push(0)}filas[f]=m.cx+w/2;m.f=f});
  const R0=20,MTc=Math.max(MT,R0+8+RE*filas.length),Y=v=>MTc+(hi-v)*(H-MTc-MB)/(hi-lo);
  h+=ejeY('Ganancia acumulada (millones de $)');
- for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,xv=xmax*k/4;
-  h+=`<line x1="${ML}" x2="${W-MR}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity=".12"/><text x="${ML-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${nf(v,0)} M</text><text x="${X(xv)}" y="${H-MB+18}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".7">${fmt(xv)}</text>`}
+ ey.t.forEach(v=>h+=`<line x1="${ML}" x2="${W-MR}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" opacity=".12"/><text x="${ML-6}" y="${Y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${nf(v,0)} M</text>`);
+ ex.forEach(xv=>h+=`<text x="${X(xv)}" y="${H-MB+18}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".7">${fmt(xv)}</text>`);
  h+=`<text x="${(ML+W-MR)/2}" y="${H-4}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".65">Clientes enviados (ordenados por probabilidad)</text>`;
  h+=`<line x1="${ML}" x2="${W-MR}" y1="${Y(0)}" y2="${Y(0)}" stroke="currentColor" opacity=".5"/>`;
  if(chov!==null)h+=`<line x1="${X(chov)}" x2="${X(chov)}" y1="${MTc}" y2="${H-MB}" stroke="currentColor" opacity=".3"/>`;
@@ -873,10 +894,13 @@ sv2.addEventListener('pointermove',ev=>{const r=sv2.getBoundingClientRect(),pts=
   return fila(col(o.e),o.e,nf(a[1],1)+' M')}).join(''))});
 sv2.addEventListener('pointerleave',()=>{chov=null;tip.style.display='none';drawCurva()});
 function brecha(){
- const ref=EST[0],mg=nf(D.margen*100,1);
- lc('gchart',meses,EST.slice(1).map(e=>({n:e+' vs '+ref,c:col(e),v:meses.map(m=>{const a=get(ref,m),b=get(e,m);return a&&b&&a.ganancia?(b.ganancia/a.ganancia-1)*100:null})})),
-  v=>nf(v,1)+'%',{yt:'Diferencia de ganancia contra '+ref+' (%)',pre:'Curva de ',sel:MC,en:enC,cero:1,hl:[{v:D.margen*100,c:css('--ver'),t:'+'+mg+'%'},{v:-D.margen*100,c:css('--vio'),t:'−'+mg+'%'}]});
- $('gnota').textContent='Ganancia de cada estrategia contra la de '+ref+', cada una en su N. Por encima de la línea +'+mg+'%, la retadora le gana al campeón por más del margen: es lo que mira la regla R1 + margen.';
+ /* Cada retadora contra la campeona de la corrida elegida (en el calentamiento, contra la
+    primera estrategia): así la única línea que importa es la del +margen */
+ const cal=!U||enCalent(U),ref=cal?EST[0]:U.modelo_output,mg=nf(D.margen*100,1);
+ lc('gchart',meses,EST.filter(e=>e!==ref).map(e=>({n:e+' vs '+ref,c:col(e),v:meses.map(m=>{const a=get(ref,m),b=get(e,m);return a&&b&&a.ganancia?(b.ganancia/a.ganancia-1)*100:null})})),
+  v=>nf(v,1)+'%',{yt:'Diferencia de ganancia contra '+ref+' (%)',pre:'Curva de ',sel:MC,en:enC,cero:1,hl:[{v:D.margen*100,c:css('--rojo'),t:'margen +'+mg+'%'}]});
+ $('gnota').textContent=cal?'Ganancia de cada estrategia contra la de '+ref+', cada una en su N. Todavía no compiten: en el calentamiento no hay campeona.'
+  :'Ganancia de cada retadora contra la campeona ('+ref+'), cada una en su N. Si una retadora pasa la línea de +'+mg+'%, pasa a ser campeona: es la regla R1 + margen. Debajo de cero, la campeona va adelante.';
 }
 
 /* ---- Pestaña 2: calidad de datos del mes nuevo (lo que registró validar.py) y tasa de bajas ---- */
