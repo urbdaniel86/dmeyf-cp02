@@ -8,7 +8,7 @@ estuviera en producción, y genera:
   estímulo, según la estrategia campeona.
 - `reportes/reporte_pipeline.html`: un reporte acumulativo que muestra cómo evolucionan los modelos.
 
-**Autores:** Daniel Ramirez, Guillermo Toyos, Tomás Farías, y Federico Ramírez.
+**Autores:** Daniel Ramírez, Guillermo Toyos, Tomás Farías y Federico Ramírez.
 
 ## Reglas de la consigna
 
@@ -41,7 +41,8 @@ reescribe.
 |---|---|---|
 | Stop | Mes duplicado o fuera de orden, archivo ilegible, falta `numero_de_cliente`, la mayoría de las filas trae otro `foto_mes` | Frena sin tocar nada |
 | Alerta | Variable rota, columna faltante, tipo incorrecto, caída fuerte de clientes | Pone NA, lo registra y sigue |
-| Info | Drift moderado, columna nueva | Solo lo registra |
+| Alerta | Drift fuerte (PSI ≥ 0,25 contra 2019) | Solo lo registra: la variable no se toca |
+| Info | Drift moderado (PSI ≥ 0,10), columna nueva | Solo lo registra |
 
 **2019 se trata igual que 2020.** `herramientas/inicializar.py` pasa cada mes de 2019 por el
 mismo detector de variables rotas (`validar._chequear_variables`, con los umbrales de
@@ -120,10 +121,13 @@ $salida | Out-File -Encoding utf8 datos/pipeline_<yyyymm>.log
 **Paso 5. Ver reporte** (una vez).
 
 ```bash
-cd ~/dmeyf-cp02/reportes && python -m http.server 8000
+python -m http.server 8000 --directory reportes
 ```
 
-Abrir el navegador y hacer click en `reporte_pipeline.html`. Cada vez que se procese un mes nuevo sólo hay que refrescar el navegador y el reporte se actualiza.
+Se corre en otra terminal, desde la raíz del repo, y queda ocupada mientras el servidor
+está prendido (se corta con Ctrl+C). Abrir en el navegador
+`http://localhost:8000/reporte_pipeline.html`; si el pipeline corre en la VM, hace falta
+el túnel del puerto 8000 a la máquina propia. Cada vez que se procese un mes nuevo sólo hay que refrescar el navegador y el reporte se actualiza.
 
 **Paso 6. Volver a empezar** (sin repetir inicializar). `resetear` borra `estado/`,
 `output/`, `reportes/` y los csv de `input/procesados/`: los originales tienen que estar en
