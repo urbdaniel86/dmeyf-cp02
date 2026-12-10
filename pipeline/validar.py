@@ -116,16 +116,28 @@ def ejecutar(archivo, bd, cfg):
     for detalle, grupo in rotas.groupby('detalle', sort=False):
         _imprimir_lista(f'ALERTA rota · {detalle} ({len(grupo)}, se neutralizan):', grupo['variable'])
     if len(drift):
+        # De mayor a menor PSI: si la lista se recorta, quedan las que más se movieron
+        drift = drift.sort_values('valor', ascending=False)
         _imprimir_lista(f'ALERTA drift · PSI contra 2019 ({len(drift)}, solo se registra):',
                         [f'{h["variable"]} {h["valor"]:.2f}' for _, h in drift.iterrows()])
     return mes
 
 
+# Cuántos elementos de cada lista se muestran en la consola; el resto está en el reporte
+# (pestaña Calidad de datos) y en la tabla validacion
+_MAXIMO_EN_CONSOLA = 10
+
+
 def _imprimir_lista(titulo, elementos):
-    """El título en un renglón y abajo la lista, en renglones de hasta 100 caracteres."""
+    """El título en un renglón y abajo la lista, en renglones de hasta 100 caracteres.
+    Si es larga, muestra los primeros _MAXIMO_EN_CONSOLA y cuántos quedan."""
+    elementos = list(elementos)
+    texto = ' · '.join(elementos[:_MAXIMO_EN_CONSOLA])
+    if len(elementos) > _MAXIMO_EN_CONSOLA:
+        texto += f' (+{len(elementos) - _MAXIMO_EN_CONSOLA} más, en el reporte)'
     print(f'    {titulo}', flush=True)
-    print(textwrap.fill(' · '.join(elementos), width=100,
-                        initial_indent='      ', subsequent_indent='      '), flush=True)
+    print(textwrap.fill(texto, width=100, initial_indent='      ', subsequent_indent='      '),
+          flush=True)
 
 
 def _validar_mes(archivo, bd):
