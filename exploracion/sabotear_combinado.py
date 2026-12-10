@@ -16,8 +16,10 @@ Lo que se espera de validar, por lo que miden los backtests: columna, ceros y na
 marcan (columna faltante o rota) y se neutralizan, salvo una variable que en 2019 ya era
 casi toda cero o NA; las distorsiones no son rotas: a lo sumo quedan anotadas como drift.
 
-Guarda en datos/inputs_prueba/saboteados/combinado/<mes>.csv, con el mismo nombre que el
-original, para que el pipeline lo tome igual. No toca el pipeline ni el estado.
+Guarda en datos/inputs_prueba/saboteados/combinado_<sabotajes>/<mes>.csv, con el mismo
+nombre que el original, para que el pipeline lo tome igual. La carpeta nombra los
+sabotajes pedidos (combinado_columna, combinado_ceros+clientes...): cada ensayo tiene la
+suya y se pueden preparar todos antes de correr. No toca el pipeline ni el estado.
 
     python exploracion/sabotear_combinado.py --mes 202004 --columna mpayroll ctrx_quarter
     python exploracion/sabotear_combinado.py --mes 202004 --ceros mcuentas_saldo --x1000 mpayroll \\
@@ -101,7 +103,8 @@ def main():
         df = sabotear(df, 'clientes', None, args.clientes)
         print(f'clientes: {antes:,} -> {len(df):,} ({args.clientes:.0%} menos)')
 
-    destino = ruta(cfg, 'inputs_prueba') / 'saboteados' / 'combinado' / f'{args.mes}.csv'
+    nombre = '+'.join([o for o in VARIABLES if pedidas[o]] + (['clientes'] if args.clientes else []))
+    destino = ruta(cfg, 'inputs_prueba') / 'saboteados' / f'combinado_{nombre}' / f'{args.mes}.csv'
     destino.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(destino, index=False)
     print(f'{destino}: listo')
