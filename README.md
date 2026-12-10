@@ -198,6 +198,7 @@ modelos/
 
 exploracion/          pruebas del grupo, solo con datos 2019; lo que funciona pasa a pipeline/
 ensayos/              ensayos archivados (archivar_ensayo.py); no se suben a GitHub
+recursos/             material de trabajo del grupo: instructivo de GitHub, esquema del pipeline e informe
 
 input/  output/  reportes/
 estado/  estado_inicial/   el estado del pipeline y su snapshot; no se suben a GitHub
