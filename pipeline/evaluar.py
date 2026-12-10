@@ -66,8 +66,9 @@ def ejecutar(mes, bd, cfg):
     agregar_avisos(bd, mes, ETAPA, avisos)
     bd.marcar_etapa(mes, ETAPA)
 
-    print(f'    campeón: {campeon or "ninguno"} ({motivo}) · envíos: '
-          + ', '.join(f'{d.estrategia} {d.n_envios:,}' for d in decisiones.itertuples()), flush=True)
+    print(f'    campeón: {campeon or "ninguno"} · {motivo}', flush=True)
+    print('    envíos: ' + ' · '.join(f'{d.estrategia} {d.n_envios:,}' for d in decisiones.itertuples()),
+          flush=True)
     for a in avisos:
         print(f'    AVISO: {a}', flush=True)
 
@@ -142,8 +143,9 @@ def elegir_campeon(anterior, metricas, estrategias, margen):
     umbral = ganancia[anterior] + margen * abs(ganancia[anterior])
     diferencia = retadoras[mejor] / ganancia[anterior] - 1 if ganancia[anterior] else float('inf')
     if retadoras[mejor] > umbral:
-        return mejor, f'{mejor} superó a {anterior} por {diferencia:+.1%} (margen {margen:.0%})'
-    return anterior, f'mejor retadora {mejor} a {diferencia:+.1%} (margen {margen:.0%}): sigue'
+        return mejor, f'{mejor} superó a {anterior} por {diferencia:+.1%}, más que el margen de {margen:.0%}'
+    return anterior, (f'sigue: la mejor retadora, {mejor}, queda a {diferencia:+.1%} '
+                      f'(para pasar necesita más de +{margen:.0%})')
 
 
 def _corte(estrategia, m2, metricas, decisiones_previas):

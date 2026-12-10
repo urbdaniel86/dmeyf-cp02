@@ -1,4 +1,4 @@
-# dmeyf-cp02 · Pipeline Productivo de Churn
+# Pipeline Productivo de Churn
 
 Segunda competencia de DMEyF 2026 (comisión de los lunes). En lugar de un submit,
 construimos un pipeline que procesa los datos **mes a mes**, como si el modelo
@@ -6,7 +6,9 @@ estuviera en producción, y genera:
 
 - `output/churn_<yyyymm>.csv`: los clientes a los que marketing tiene que enviar el
   estímulo, según la estrategia campeona.
-- `reportes/`: un reporte acumulativo que muestra cómo evolucionan los modelos.
+- `reportes/reporte_pipeline.html`: un reporte acumulativo que muestra cómo evolucionan los modelos.
+
+**Autores:** Daniel Ramírez, Guillermo Toyos, Tomás Farías y Federico Ramírez.
 
 ## Reglas de la consigna
 
@@ -23,7 +25,7 @@ estuviera en producción, y genera:
 input/M.csv
  1. VALIDAR            mes esperado · columnas y tipos · variables rotas
  2. ACTUALIZAR         neutralizar variables rotas · features de M · clase definitiva de M-2
- 3. EVALUAR Y DECIDIR  métricas de M-2 por modelo · campeón · reentrenar o no · corte
+ 3. EVALUAR Y DECIDIR  métricas de M-2 por modelo · campeón · punto de corte N
  4. PREDECIR           todos los modelos sobre M · output: el del campeón
  5. REPORTAR           reporte acumulativo a partir de la base de métricas
 ```
@@ -39,7 +41,8 @@ reescribe.
 |---|---|---|
 | Stop | Mes duplicado o fuera de orden, archivo ilegible, falta `numero_de_cliente`, la mayoría de las filas trae otro `foto_mes` | Frena sin tocar nada |
 | Alerta | Variable rota, columna faltante, tipo incorrecto, caída fuerte de clientes | Pone NA, lo registra y sigue |
-| Info | Drift moderado, columna nueva | Solo lo registra |
+| Alerta | Drift fuerte (PSI ≥ 0,25 contra 2019) | Solo lo registra: la variable no se toca |
+| Info | Drift moderado (PSI ≥ 0,10), columna nueva | Solo lo registra |
 
 **2019 se trata igual que 2020.** `herramientas/inicializar.py` pasa cada mes de 2019 por el
 mismo detector de variables rotas (`validar._chequear_variables`, con los umbrales de
@@ -62,7 +65,7 @@ conda env create -f environment.yml
 Todo en la terminal, desde la raíz del repo. Los comandos son de bash (Git Bash en
 Windows); para PowerShell, ver la nota de los logs en el paso 4.
 
-**Paso 0. Activar el entorno** (cada vez que se abre la terminal)
+**Paso 0. Activar el entorno** (cada vez que se abre la terminal).
 
 ```bash
 conda activate dmeyf-cp02
@@ -77,13 +80,12 @@ los modelos). Construye el estado inicial con 2019 y lo guarda como snapshot.
 python -u herramientas/inicializar.py 2>&1 | tee datos/inicializar.log
 ```
 
-- Tarda horas (A es la más lenta). La primera vez también baja el dataset (~700 MB).
-- Al cargar 2019 neutraliza sus variables rotas (como el pipeline con 2020) y dice cuáles.
-- Si se corta, se vuelve a correr: lo terminado se saltea. Al terminar deja
-  `reportes/reporte_pipeline.html` desde sep-19, el mismo reporte que después completa
-  cada mes del pipeline (para rehacerlo con lo que haya en el estado: `--solo-reporte`).
+- Puede tardar horas, dependiendo del computador donde se corra. La primera vez también descarga el dataset completo (~700 MB).
+- Al cargar 2019 neutraliza sus variables rotas y dice cuáles.
+- Si se corta, se vuelve a correr: lo terminado se saltea.
+- Al terminar deja `reportes/reporte_pipeline.html` desde sep-19.
 
-**Paso 3. Armar los archivos de 202001 a 202006** (una vez)
+**Paso 3. Armar los archivos de 202001 a 202006** (una vez).
 
 ```bash
 python herramientas/preparar_inputs.py
@@ -91,13 +93,9 @@ python herramientas/preparar_inputs.py
 
 Deja `202001.csv` a `202006.csv` en `datos/inputs_prueba/`. Hay que procesarlos todos, en
 orden, antes de la clase: la cátedra trae 202007 a 202009 y el pipeline espera que el
-último mes procesado sea 202006. Para probar la validación con un archivo roto:
+último mes procesado sea 202006.
 
-```bash
-python herramientas/preparar_inputs.py --sabotear columna --mes 202003 --variable mpayroll
-```
-
-**Paso 4. Correr un mes** (se repite por cada mes, en orden)
+**Paso 4. Correr un mes** (se repite por cada mes, en orden).
 
 ```bash
 cp datos/inputs_prueba/<yyyymm>.csv input/
@@ -107,7 +105,7 @@ python -u correr_pipeline.py 2>&1 | tee datos/pipeline_<yyyymm>.log
 En clase, en lugar de `datos/inputs_prueba` va la carpeta donde dejes los archivos de la cátedra.
 
 - `output/churn_<yyyymm>.csv`: la salida del mes.
-- `reportes/reporte_pipeline.html`: el reporte acumulativo (se abre en el navegador).
+- `reportes/reporte_pipeline.html`: el reporte acumulativo (se abre en el navegador, ver paso 5).
 - Al terminar, el csv del mes pasa a `input/procesados/`.
 
 Logs en PowerShell 5.1: `tee` guarda el archivo en otra codificación y los acentos se ven
@@ -120,7 +118,18 @@ python -u correr_pipeline.py | Tee-Object -Variable salida
 $salida | Out-File -Encoding utf8 datos/pipeline_<yyyymm>.log
 ```
 
-**Paso 5. Volver a empezar** (sin repetir inicializar). `resetear` borra `estado/`,
+**Paso 5. Ver reporte** (una vez).
+
+```bash
+python -m http.server 8000 --directory reportes
+```
+
+Se corre en otra terminal, desde la raíz del repo, y queda ocupada mientras el servidor
+está prendido (se corta con Ctrl+C). Abrir en el navegador
+`http://localhost:8000/reporte_pipeline.html`; si el pipeline corre en la VM, hace falta
+el túnel del puerto 8000 a la máquina propia. Cada vez que se procese un mes nuevo sólo hay que refrescar el navegador y el reporte se actualiza.
+
+**Paso 6. Volver a empezar** (sin repetir inicializar). `resetear` borra `estado/`,
 `output/`, `reportes/` y los csv de `input/procesados/`: los originales tienen que estar en
 otro lado (`datos/inputs_prueba/`, o la carpeta de los archivos de la cátedra).
 
